@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/widget"
 	"github.com/gofrs/flock"
+
+	"gitea.defaoite.dev/dylan/vod-system/client/internal/obs"
 )
 
 func main() {
@@ -31,6 +34,9 @@ func main() {
 			_, _ = fmt.Fprintf(os.Stderr, "warning: failed to unlock %s: %v\n", lockPath, err)
 		}
 	}()
+
+	obsInstance, err := obs.Launch()
+	defer obsInstance.Stop(10 * time.Second)
 
 	// Open Window
 	a := app.New()
