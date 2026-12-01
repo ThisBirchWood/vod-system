@@ -54,6 +54,38 @@ jobs:
           ./mvnw --batch-mode --no-transfer-progress verify
           -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false
 
+  go-tests:
+    name: Go tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - name: Check out repository
+        uses: https://github.com/actions/checkout@v4
+
+      - name: Set up Go
+        uses: https://github.com/actions/setup-go@v5
+        with:
+          go-version-file: client/go.mod
+          cache-dependency-path: client/go.sum
+
+      # Fyne needs cgo with OpenGL/X11 headers on Linux
+      - name: Install Fyne build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          SUDO=$(command -v sudo || true)
+          $SUDO apt-get update
+          $SUDO apt-get install -y --no-install-recommends gcc libgl1-mesa-dev xorg-dev
+
+      - name: Run Go tests
+        run: go test ./...
+
   build-and-push:
     name: Build and push images
     needs: [unit-tests, integration-tests]
