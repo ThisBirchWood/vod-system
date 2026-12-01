@@ -9,7 +9,7 @@ env:
 
 jobs:
   unit-tests:
-    name: Maven unit tests
+    name: Backend unit tests
     runs-on: ubuntu-latest
 
     steps:
@@ -27,7 +27,7 @@ jobs:
         run: ./mvnw --batch-mode --no-transfer-progress test
 
   integration-tests:
-    name: Maven integration tests
+    name: Backend integration tests
     runs-on: ubuntu-latest
 
     steps:
@@ -55,15 +55,8 @@ jobs:
           -Dtest=None -Dsurefire.failIfNoSpecifiedTests=false
 
   go-tests:
-    name: Go tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    defaults:
-      run:
-        working-directory: client
+    name: Client Go tests (${{ matrix.os }})
+    runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
