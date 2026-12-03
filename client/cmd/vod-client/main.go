@@ -36,7 +36,10 @@ func main() {
 	}()
 
 	obsInstance, err := obs.Launch()
-	defer obsInstance.Stop(10 * time.Second)
+
+	defer func(obsInstance *obs.OBS, timeout time.Duration) {
+		_ = obsInstance.Stop(timeout)
+	}(obsInstance, 10*time.Second)
 
 	// Open Window
 	a := app.New()

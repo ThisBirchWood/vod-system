@@ -14,7 +14,11 @@ type OBS struct {
 }
 
 func Launch() (*OBS, error) {
-	cmd := exec.Command("obs", "--minimize-to-tray")
+	candidate, err := Locate()
+	if err != nil {
+		return nil, fmt.Errorf("no obs")
+	}
+	cmd := exec.Command(candidate.Bin, append(candidate.Args, "--minimize-to-tray")...)
 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start obs: %w", err)
