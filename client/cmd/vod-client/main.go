@@ -4,14 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/widget"
-	"github.com/gofrs/flock"
-
 	"gitea.defaoite.dev/dylan/vod-system/client/internal/obs"
+	"github.com/gofrs/flock"
 )
 
 func main() {
@@ -20,13 +18,13 @@ func main() {
 
 	locked, err := fileLock.TryLock()
 	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "failed to acquire lock: %v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "error: failed to acquire lock: %v\n", err)
 		os.Exit(1)
 	}
 
 	if !locked {
-		fmt.Println("vod-client is already running.")
-		os.Exit(0)
+		_, _ = fmt.Fprintf(os.Stderr, "error: vod-client is already running\n")
+		return
 	}
 
 	defer func() {
@@ -35,16 +33,7 @@ func main() {
 		}
 	}()
 
-	obsInstance, err := obs.Launch()
-
-	if err != nil {
-		fmt.Println("no obs installation candidates")
-		os.Exit(1)
-	}
-
-	defer func(obsInstance *obs.OBS, timeout time.Duration) {
-		_ = obsInstance.Stop(timeout)
-	}(obsInstance, 10*time.Second)
+	obs.Setup()
 
 	// Open Window
 	a := app.New()

@@ -5,37 +5,27 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"github.com/andreykaipov/goobs"
 )
 
-type OBS struct {
+type Process struct {
 	cmd  *exec.Cmd
 	done chan struct{}
 	err  error
 }
 
-func Launch() (*OBS, error) {
-	candidate, err := Locate()
-	if err != nil {
-		return nil, fmt.Errorf("no obs")
-	}
-	cmd := exec.Command(candidate.Bin, append(candidate.Args, "--minimize-to-tray")...)
+type Client struct {
+	ip       string
+	port     string
+	password string
 
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start obs: %w", err)
-	}
-
-	o := &OBS{cmd: cmd, done: make(chan struct{})}
-	go func() {
-		o.err = cmd.Wait()
-		close(o.done)
-	}()
-
-	return o, nil
+	ws *goobs.Client
 }
 
-func (o *OBS) Done() <-chan struct{} { return o.done }
+func (o *Process) Done() <-chan struct{} { return o.done }
 
-func (o *OBS) Stop(timeout time.Duration) error {
+func (o *Process) Stop(timeout time.Duration) error {
 	if err := o.cmd.Process.Signal(os.Interrupt); err != nil {
 		_ = o.cmd.Process.Kill()
 	}
@@ -47,4 +37,34 @@ func (o *OBS) Stop(timeout time.Duration) error {
 		<-o.done
 	}
 	return o.err
+}
+
+func Setup() error {
+	obsInstance, err := Launch()
+
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "no obs installation candidates\n")
+		return err
+	}
+
+	defer func(obsInstance *Process, timeout time.Duration) {
+		_ = obsInstance.Stop(timeout)
+	}(obsInstance, 10*time.Second)
+
+	obsClient, err := NewWebsocketClient("localhost", "4455", "6BQWrpHLbyJxNLPJ")
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "obs: failed to connect websocket\n")
+		return err
+	}
+
+	defer func(client *Client) {
+		_ = client.Close()
+	}(obsClient)
+
+	err = obsClient.StartStream()
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
