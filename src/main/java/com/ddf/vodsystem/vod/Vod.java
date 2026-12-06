@@ -50,4 +50,7 @@ public class Vod {
 
     @Column(name = "thumbnail_path", nullable = false, length = 255)
     private String thumbnailPath;
+
+    @Column(name = "is_public", nullable = false)
+    private boolean isPublic;
 }

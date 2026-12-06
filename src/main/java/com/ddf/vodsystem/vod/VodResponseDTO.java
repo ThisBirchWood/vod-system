@@ -1,5 +1,7 @@
 package com.ddf.vodsystem.vod;
 
+import com.ddf.vodsystem.user.UploaderDTO;
+
 import java.time.Instant;
 
 public record VodResponseDTO(
@@ -8,5 +10,7 @@ public record VodResponseDTO(
         String title,
         String description,
         Float duration,
-        Instant createdAt
+        Instant createdAt,
+        boolean isPublic,
+        UploaderDTO uploader
 ) {}

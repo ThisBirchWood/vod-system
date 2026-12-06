@@ -20,7 +20,7 @@ const getVodById = async (id: string): Promise<Vod | null> => {
 // of downloading the whole file up front.
 const getVodMediaUrl = (id: string): string => API_URL + `/api/v1/vods/${id}/media`;
 
-const patchVod = async (id: number, data: { title?: string; description?: string }): Promise<Vod> => {
+const patchVod = async (id: number, data: { title?: string; description?: string; isPublic?: boolean }): Promise<Vod> => {
     const result = await apiFetch<APIResponse>(API_URL + `/api/v1/vods/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },

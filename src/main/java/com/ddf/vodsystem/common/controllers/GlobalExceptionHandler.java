@@ -1,6 +1,7 @@
 package com.ddf.vodsystem.common.controllers;
 
 import com.ddf.vodsystem.auth.ForbiddenException;
+import com.ddf.vodsystem.auth.JwtFilter;
 import com.ddf.vodsystem.auth.NotAuthenticatedException;
 import com.ddf.vodsystem.clip.ClipMediaUnavailableException;
 import com.ddf.vodsystem.clip.ClipNotFoundException;
@@ -17,6 +18,7 @@ import com.ddf.vodsystem.vod.VodMediaUnavailableException;
 import com.ddf.vodsystem.vod.VodNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -188,16 +190,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles lookups for a non-existent clip, returning {@code 404 Not Found}.
+     * Handles lookups for a non-existent (or hidden private) clip, returning {@code 404 Not Found},
+     * or {@code 401} if the request carried an invalid access token (see {@link #notFoundOrStaleSession}).
      *
-     * @param ex the thrown exception
+     * @param ex      the thrown exception
+     * @param request the current request
      * @return an error {@link APIResponse}
      */
     @ExceptionHandler(ClipNotFoundException.class)
-    public ResponseEntity<APIResponse<Void>> handleClipNotFound(ClipNotFoundException ex) {
+    public ResponseEntity<APIResponse<Void>> handleClipNotFound(ClipNotFoundException ex, HttpServletRequest request) {
         logger.error("ClipNotFound: {}", ex.getMessage());
-        APIResponse<Void> response = new APIResponse<>(ERROR, ex.getMessage(), null);
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+        return notFoundOrStaleSession(ex.getMessage(), request);
     }
 
     /**
@@ -214,16 +217,27 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles lookups for a non-existent VoD, returning {@code 404 Not Found}.
+     * Handles lookups for a non-existent (or hidden private) VoD, returning {@code 404 Not Found},
+     * or {@code 401} if the request carried an invalid access token (see {@link #notFoundOrStaleSession}).
      *
-     * @param ex the thrown exception
+     * @param ex      the thrown exception
+     * @param request the current request
      * @return an error {@link APIResponse}
      */
     @ExceptionHandler(VodNotFoundException.class)
-    public ResponseEntity<APIResponse<Void>> handleVodNotFound(VodNotFoundException ex) {
+    public ResponseEntity<APIResponse<Void>> handleVodNotFound(VodNotFoundException ex, HttpServletRequest request) {
         logger.error("VodNotFound: {}", ex.getMessage());
-        APIResponse<Void> response = new APIResponse<>(ERROR, ex.getMessage(), null);
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+        return notFoundOrStaleSession(ex.getMessage(), request);
+    }
+
+    // An owner with an expired token looks anonymous, so their private item would 404;
+    // answer 401 instead when an invalid token was sent, so the client refreshes and retries.
+    private ResponseEntity<APIResponse<Void>> notFoundOrStaleSession(String message, HttpServletRequest request) {
+        if (Boolean.TRUE.equals(request.getAttribute(JwtFilter.INVALID_TOKEN_ATTRIBUTE))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(new APIResponse<>(ERROR, "Session expired", null));
+        }
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new APIResponse<>(ERROR, message, null));
     }
 
     /**

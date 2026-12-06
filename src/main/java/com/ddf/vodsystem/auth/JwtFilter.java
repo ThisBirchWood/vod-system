@@ -28,6 +28,13 @@ public class JwtFilter extends OncePerRequestFilter {
     private final UserService userService;
     private static final Logger logger = LoggerFactory.getLogger(JwtFilter.class);
 
+    /**
+     * Request attribute set when the request carried an access token that did not authenticate
+     * (expired, tampered, unknown user). Lets endpoints open to anonymous users answer
+     * {@code 401} instead of treating the caller as anonymous, so the client refreshes its session.
+     */
+    public static final String INVALID_TOKEN_ATTRIBUTE = JwtFilter.class.getName() + ".invalidToken";
+
     public JwtFilter(JwtService jwtService,
                      UserService userService) {
         this.jwtService = jwtService;
@@ -66,6 +73,10 @@ public class JwtFilter extends OncePerRequestFilter {
             context.setAuthentication(auth);
             SecurityContextHolder.setContext(context);
         });
+
+        if (jwt != null && !jwt.isEmpty() && authentication.isEmpty()) {
+            request.setAttribute(INVALID_TOKEN_ATTRIBUTE, Boolean.TRUE);
+        }
 
         filterChain.doFilter(request, response);
     }

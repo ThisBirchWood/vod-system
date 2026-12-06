@@ -39,11 +39,12 @@ function App() {
                                 <Route path="/create" element={<ClipUpload />} />
                                 <Route path="/create/:id" element={<ClipEdit />} />
 
+                                <Route path="/video/:id" element={<MediaPlayer noun="Clip" getMediaUrl={getClipMediaUrl} fetchDetails={getClipById} update={patchClip} />} />
+                                <Route path="/vod/:id" element={<MediaPlayer noun="VoD" getMediaUrl={getVodMediaUrl} fetchDetails={getVodById} update={patchVod} />} />
+
                                 <Route element={<RequireAuth />}>
                                     <Route path="/my-clips" element={<MyClips />} />
                                     <Route path="/my-vods" element={<MyVods />} />
-                                    <Route path="/video/:id" element={<MediaPlayer noun="Clip" getMediaUrl={getClipMediaUrl} fetchDetails={getClipById} rename={(id, title) => patchClip(id, { title })} />} />
-                                    <Route path="/vod/:id" element={<MediaPlayer noun="VoD" getMediaUrl={getVodMediaUrl} fetchDetails={getVodById} rename={(id, title) => patchVod(id, { title })} />} />
                                     <Route path="/clips/:id/edit" element={<EditClip />} />
                                     <Route path="/vods/:id/edit" element={<EditVod />} />
                                     <Route path="/profile" element={<Profile />} />

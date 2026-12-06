@@ -1,0 +1,21 @@
+meta {
+  name: Get Public VoD (Anonymous)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{base_url}}/vods/1
+  body: none
+  auth: none
+}
+
+docs {
+  Fetches a VoD without credentials. Returns 200 if the VoD is public,
+  404 if it is private (or does not exist).
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

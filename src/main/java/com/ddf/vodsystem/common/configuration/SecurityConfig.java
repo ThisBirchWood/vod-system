@@ -47,6 +47,10 @@ public class SecurityConfig {
                         // authenticated by the refresh token cookie, not the (possibly expired) access token
                         .requestMatchers("/api/v1/users/login", "/api/v1/users/refresh", "/api/v1/users/logout").permitAll()
                         .requestMatchers("/api/v1/stream/start", "/api/v1/stream/stop", "/api/v1/stream/heartbeat").permitAll()
+                        // public clips/VoDs are viewable anonymously; the services hide private ones as 404
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/clips/*", "/api/v1/clips/*/media", "/api/v1/clips/*/thumbnail",
+                                "/api/v1/vods/*", "/api/v1/vods/*/media", "/api/v1/vods/*/thumbnail").permitAll()
                         .anyRequest().authenticated()
                 )
                 // 401 rather than the default 403, so clients know to refresh their session

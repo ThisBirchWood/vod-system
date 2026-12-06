@@ -20,7 +20,7 @@ const getClipById = async (id: string): Promise<Clip | null> => {
 // of downloading the whole file up front.
 const getClipMediaUrl = (id: string): string => API_URL + `/api/v1/clips/${id}/media`;
 
-const patchClip = async (id: number, data: { title?: string; description?: string }): Promise<Clip> => {
+const patchClip = async (id: number, data: { title?: string; description?: string; isPublic?: boolean }): Promise<Clip> => {
     const result = await apiFetch<APIResponse>(API_URL + `/api/v1/clips/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },

@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { formatTime, stringToDate, dateToTimeAgo } from "../../utils/utils.ts";
 import { Link } from "react-router-dom";
 import React, { useEffect, useRef, useState } from "react";
-import { MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { Globe, Lock, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import {config} from "../../config.ts";
 
 type VideoCardProps = {
@@ -12,6 +12,8 @@ type VideoCardProps = {
     createdAt: string,
     onEdit?: () => void,
     onDelete?: () => void,
+    isPublic?: boolean,
+    onToggleVisibility?: () => void,
     className?: string,
     mediaApiPath?: string,
     playerPath?: string,
@@ -21,7 +23,7 @@ type VideoCardProps = {
 const fallbackThumbnail = "public/default_thumbnail.png";
 const API_URL = config.apiUrl;
 
-const VideoCard = ({ id, title, duration, createdAt, onEdit, onDelete, className, mediaApiPath = '/api/v1/clips', playerPath = '/video', itemLabel = 'clip' }: VideoCardProps) => {
+const VideoCard = ({ id, title, duration, createdAt, onEdit, onDelete, isPublic, onToggleVisibility, className, mediaApiPath = '/api/v1/clips', playerPath = '/video', itemLabel = 'clip' }: VideoCardProps) => {
     const [timeAgo, setTimeAgo] = useState(dateToTimeAgo(stringToDate(createdAt)));
     const [imgFailed, setImgFailed] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -69,7 +71,17 @@ const VideoCard = ({ id, title, duration, createdAt, onEdit, onDelete, className
                         {formatTime(duration)}
                     </span>
 
-                    {(onEdit || onDelete) && (
+                    {isPublic !== undefined && (
+                        <span
+                            title={isPublic ? "Public: anyone with the link can watch" : "Private: only you can watch"}
+                            aria-label={isPublic ? "Public" : "Private"}
+                            className="absolute bottom-1.5 right-1.5 bg-media-backdrop/75 text-on-dark p-1 rounded pointer-events-auto"
+                        >
+                            {isPublic ? <Globe size={12} /> : <Lock size={12} />}
+                        </span>
+                    )}
+
+                    {(onEdit || onDelete || onToggleVisibility) && (
                         <div
                             ref={menuRef}
                             className="absolute top-1.5 right-1.5"
@@ -83,7 +95,7 @@ const VideoCard = ({ id, title, duration, createdAt, onEdit, onDelete, className
                             </button>
 
                             {menuOpen && (
-                                <div className="absolute right-0 top-7 w-32 bg-card rounded-lg border border-hairline shadow-md z-50 py-1 overflow-hidden">
+                                <div className="absolute right-0 top-7 w-36 bg-card rounded-lg border border-hairline shadow-md z-50 py-1 overflow-hidden">
                                     {!confirmDelete && (<>
                                         {onEdit && (
                                             <button
@@ -91,6 +103,16 @@ const VideoCard = ({ id, title, duration, createdAt, onEdit, onDelete, className
                                                 className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-body hover:bg-hover"
                                             >
                                                 <Pencil size={13} /> Edit
+                                            </button>
+                                        )}
+                                        {onToggleVisibility && (
+                                            <button
+                                                onClick={(e) => stopAndRun(e, () => { setMenuOpen(false); onToggleVisibility(); })}
+                                                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-body hover:bg-hover"
+                                            >
+                                                {isPublic
+                                                    ? <><Lock size={13} /> Make private</>
+                                                    : <><Globe size={13} /> Make public</>}
                                             </button>
                                         )}
                                         {onDelete && (

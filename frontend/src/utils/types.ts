@@ -25,6 +25,11 @@ type User = {
     createdAt: string,
 }
 
+type Uploader = {
+    username: string,
+    profilePictureUrl: string | null,
+}
+
 type Clip = {
     id: number,
     userId: number,
@@ -32,6 +37,8 @@ type Clip = {
     description: string,
     duration: number,
     createdAt: string,
+    isPublic: boolean,
+    uploader: Uploader,
 }
 
 type Vod = {
@@ -41,6 +48,8 @@ type Vod = {
     description: string,
     duration: number,
     createdAt: string,
+    isPublic: boolean,
+    uploader: Uploader,
 }
 
 type JobResponse = {
@@ -76,6 +85,7 @@ export type {
     APIResponse,
     VideoMetadata,
     User,
+    Uploader,
     Clip,
     Vod,
     JobResponse,

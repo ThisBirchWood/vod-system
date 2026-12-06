@@ -53,24 +53,50 @@ public class ClipService {
     }
 
     /**
-     * Returns the clip with the given ID, verifying ownership by {@code user}.
+     * Returns the clip with the given ID if {@code user} may view it: anyone may view a public
+     * clip, only its owner may view a private one.
+     * <p>
+     * A private clip is reported as not found to everyone but its owner, so its existence
+     * is not revealed.
      *
      * @param id   the ID of the clip to retrieve
-     * @param user the user requesting the clip
+     * @param user the user requesting the clip, or {@code null} if anonymous
      * @return the matching {@link Clip} entity
-     * @throws ClipNotFoundException     if no clip with {@code id} exists
-     * @throws ForbiddenException        if {@code user} does not own the clip
+     * @throws ClipNotFoundException if no clip with {@code id} exists, or it is private and
+     *                               {@code user} is not its owner
      */
     public Clip getClipById(Long id, User user) {
-        AuthGuard.requireUser(user);
-        Clip clip = clipRepository.findById(id)
-                .orElseThrow(() -> new ClipNotFoundException("Clip with id " + id + " not found."));
+        Clip clip = findClip(id);
 
-        if (!user.getId().equals(clip.getUser().getId())) {
-            throw new ForbiddenException("You are not authorized to access clip: " + id);
+        if (!clip.isPublic() && !isOwner(clip, user)) {
+            throw clipNotFound(id);
         }
 
         return clip;
+    }
+
+    // Private clips 404 for non-owners so their existence isn't revealed; public ones 403.
+    private Clip getOwnedClip(Long id, User user) {
+        AuthGuard.requireUser(user);
+        Clip clip = getClipById(id, user);
+
+        if (!isOwner(clip, user)) {
+            throw new ForbiddenException("You are not authorized to modify clip: " + id);
+        }
+
+        return clip;
+    }
+
+    private Clip findClip(Long id) {
+        return clipRepository.findById(id).orElseThrow(() -> clipNotFound(id));
+    }
+
+    private static boolean isOwner(Clip clip, User user) {
+        return user != null && user.getId().equals(clip.getUser().getId());
+    }
+
+    private static ClipNotFoundException clipNotFound(Long id) {
+        return new ClipNotFoundException("Clip with id " + id + " not found.");
     }
 
     /**
@@ -82,11 +108,11 @@ public class ClipService {
      * @param newFields fields to overwrite; any null field is ignored
      * @param user      the user requesting the update
      * @return the updated clip as persisted in the database
-     * @throws ClipNotFoundException     if no clip with {@code id} exists
-     * @throws ForbiddenException        if {@code user} does not own the clip
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private and not owned by {@code user}
+     * @throws ForbiddenException        if the clip is public but not owned by {@code user}
      */
     public Clip updateClip(Long id, ClipUpdateRequestDTO newFields, User user) {
-        Clip clip = getClipById(id, user);
+        Clip clip = getOwnedClip(id, user);
 
         if (newFields.title() != null) {
             clip.setTitle(newFields.title());
@@ -94,6 +120,10 @@ public class ClipService {
 
         if (newFields.description() != null) {
             clip.setDescription(newFields.description());
+        }
+
+        if (newFields.isPublic() != null) {
+            clip.setPublic(newFields.isPublic());
         }
 
         return clipRepository.saveAndFlush(clip);
@@ -104,11 +134,11 @@ public class ClipService {
      *
      * @param id   the ID of the clip to delete
      * @param user the user requesting the deletion
-     * @throws ClipNotFoundException     if no clip with {@code id} exists
-     * @throws ForbiddenException        if {@code user} does not own the clip
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private and not owned by {@code user}
+     * @throws ForbiddenException        if the clip is public but not owned by {@code user}
      */
     public void deleteClip(Long id, User user) {
-        Clip clip = getClipById(id, user);
+        Clip clip = getOwnedClip(id, user);
         deleteClipFiles(clip);
         clipRepository.delete(clip);
 
@@ -119,10 +149,10 @@ public class ClipService {
      * Returns a streamable resource for the clip's video file.
      *
      * @param id   the ID of the clip to download
-     * @param user the user requesting the download
+     * @param user the user requesting the download, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the clip's video file on disk
-     * @throws ClipNotFoundException     if no clip with {@code id} exists, or the video file is missing on disk
-     * @throws ForbiddenException        if {@code user} does not own the clip
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, it is private and not owned by
+     *                                   {@code user}, or the video file is missing on disk
      */
     public Resource downloadClip(Long id, User user) {
         Clip clip = getClipById(id, user);
@@ -145,10 +175,10 @@ public class ClipService {
      * Returns a streamable resource for the clip's thumbnail image.
      *
      * @param id   the ID of the clip whose thumbnail to download
-     * @param user the user requesting the thumbnail
+     * @param user the user requesting the thumbnail, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the thumbnail file on disk
-     * @throws ClipNotFoundException     if no clip with {@code id} exists, or the thumbnail file is missing on disk
-     * @throws ForbiddenException        if {@code user} does not own the clip
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, it is private and not owned by
+     *                                   {@code user}, or the thumbnail file is missing on disk
      */
     public Resource downloadThumbnail(Long id, User user) {
         Clip clip = getClipById(id, user);

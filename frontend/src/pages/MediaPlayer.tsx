@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Lock, Maximize, Minimize, Pause, Pencil, Play, Volume1, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Check, Link as LinkIcon, Lock, Maximize, Minimize, Pause, Pencil, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { AuthError } from "../utils/api/client.ts";
 import { useAuth } from "../auth/useAuth.ts";
 import Box from "../components/Box.tsx";
+import VisibilityToggle from "../components/VisibilityToggle.tsx";
+import type { Uploader } from "../utils/types.ts";
 import { dateToTimeAgo, formatTime, stringToDate } from "../utils/utils.ts";
 
 // Both VoDs and clips share the same on-screen shape.
 type MediaItem = {
     userId: number,
     title: string,
+    description: string,
     createdAt: string,
+    isPublic: boolean,
+    uploader: Uploader,
 };
+
+type MediaUpdate = { title?: string, isPublic?: boolean };
 
 type MediaPlayerProps = {
     /** Human-readable name for the media, e.g. "VoD" or "clip". Used in messages. */
@@ -21,14 +28,14 @@ type MediaPlayerProps = {
     getMediaUrl: (id: string) => string,
     /** Fetches the media metadata for the given id. */
     fetchDetails: (id: string) => Promise<MediaItem | null>,
-    /** Persists a new title for the given id and returns the updated media. */
-    rename: (id: number, title: string) => Promise<MediaItem>,
+    /** Persists a partial update (title and/or visibility) and returns the updated media. */
+    update: (id: number, fields: MediaUpdate) => Promise<MediaItem>,
 };
 
 // Matches the length of the `title` column on the backend.
 const MAX_TITLE_LENGTH = 255;
 
-const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerProps) => {
+const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, update }: MediaPlayerProps) => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { user } = useAuth();
@@ -70,13 +77,16 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
     // Guards against the input's blur re-triggering a save after Enter/Escape
     // has already ended the edit (the input blurs as it unmounts).
     const renamingRef = useRef(false);
-    const canRename = !!item && !!user && user.id === item.userId;
+    const isOwner = !!item && !!user && user.id === item.userId;
+
+    const [isSavingVisibility, setIsSavingVisibility] = useState(false);
+    const [visibilityError, setVisibilityError] = useState<string | null>(null);
+    const [linkCopied, setLinkCopied] = useState(false);
 
     // ── Data loading ────────────────────────────────────────────────────────
     // The video stream itself is loaded by the <video> element from `mediaUrl`,
     // which lets the browser fetch it incrementally via Range requests. We only
-    // need to fetch the metadata here; it shares the media endpoint's auth, so a
-    // 401/403 here also stands in for the stream being inaccessible.
+    // need to fetch the metadata here; private items 404 for non-owners.
     useEffect(() => {
         if (!id) { setError(`${noun} ID is required.`); return; }
 
@@ -84,7 +94,7 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
             .then(setItem)
             .catch((e) => {
                 if (e instanceof AuthError) setNotAuthenticated(true);
-                else setError(`Failed to load ${noun.toLowerCase()} details.`);
+                else setError(`Couldn't load this ${noun.toLowerCase()}. It may not exist, or it may be private.`);
             });
     }, [id, noun, fetchDetails]);
 
@@ -241,7 +251,7 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
         setIsSavingTitle(true);
         setRenameError(null);
         try {
-            const updated = await rename(Number(id), title);
+            const updated = await update(Number(id), { title });
             setItem(prev => prev ? { ...prev, title: updated.title } : updated);
             renamingRef.current = false;
             setIsRenaming(false);
@@ -249,6 +259,31 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
             setRenameError(err instanceof Error ? err.message : `Failed to rename ${noun.toLowerCase()}.`);
         } finally {
             setIsSavingTitle(false);
+        }
+    };
+
+    // ── Visibility & sharing ────────────────────────────────────────────────
+    const changeVisibility = async (isPublic: boolean) => {
+        if (!id || isSavingVisibility) return;
+        setIsSavingVisibility(true);
+        setVisibilityError(null);
+        try {
+            const updated = await update(Number(id), { isPublic });
+            setItem(prev => prev ? { ...prev, isPublic: updated.isPublic } : updated);
+        } catch (err) {
+            setVisibilityError(err instanceof Error ? err.message : "Failed to change visibility.");
+        } finally {
+            setIsSavingVisibility(false);
+        }
+    };
+
+    const copyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 2000);
+        } catch {
+            setVisibilityError("Couldn't copy the link. Copy it from the address bar instead.");
         }
     };
 
@@ -263,8 +298,8 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
                     <Lock size={24} className="text-muted" />
                 </div>
                 <div>
-                    <p className="text-2xl font-heading text-text-primary">Not authenticated</p>
-                    <p className="text-sm text-text-secondary mt-1">You don't have access to this {noun.toLowerCase()}.</p>
+                    <p className="text-2xl font-heading text-text-primary">Sign in required</p>
+                    <p className="text-sm text-text-secondary mt-1">Your session has expired. Sign in again to view this {noun.toLowerCase()}.</p>
                 </div>
                 <button
                     onClick={() => navigate(-1)}
@@ -299,7 +334,7 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
                 <video
                     ref={videoRef}
                     className="w-full h-full object-contain"
-                    src={mediaUrl}
+                    src={item ? mediaUrl : undefined}
                     // Send auth cookies with the cross-origin Range requests.
                     crossOrigin="use-credentials"
                     preload="metadata"
@@ -320,7 +355,7 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
                 />
 
                 {/* Buffering spinner */}
-                {isWaiting && mediaUrl && (
+                {isWaiting && item && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                         <div className="w-11 h-11 rounded-full border-[3px] border-on-dark/20 border-t-on-dark animate-spin" />
                     </div>
@@ -389,7 +424,7 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
             </div>
 
             {error && <div className="text-error text-sm mt-3">{error}</div>}
-            {!mediaLoaded && !error && (
+            {!mediaLoaded && !error && !notAuthenticated && (
                 <div className="text-muted text-sm mt-3 flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full border-2 border-inactive border-t-muted animate-spin" />
                     Loading video...
@@ -417,7 +452,7 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
                 ) : (
                     <div className="flex items-center gap-2 group/title min-w-0">
                         <p className="text-2xl font-heading text-text-primary truncate">{item?.title || "(No Title)"}</p>
-                        {canRename && (
+                        {isOwner && (
                             <button
                                 onClick={startRename}
                                 title={`Rename ${noun.toLowerCase()}`}
@@ -430,7 +465,48 @@ const MediaPlayer = ({ noun, getMediaUrl, fetchDetails, rename }: MediaPlayerPro
                     </div>
                 )}
                 {renameError && <p className="text-error text-sm mt-1">{renameError}</p>}
-                <p className="text-sm text-text-secondary mt-1">{timeAgo}</p>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 mt-2">
+                    <div className="flex items-center gap-2 min-w-0 text-sm text-text-secondary">
+                        {item?.uploader && (<>
+                            {item.uploader.profilePictureUrl && (
+                                <img
+                                    src={item.uploader.profilePictureUrl}
+                                    referrerPolicy="no-referrer"
+                                    alt=""
+                                    className="w-6 h-6 rounded-full flex-shrink-0"
+                                />
+                            )}
+                            <span className="font-medium text-text-primary truncate">{item.uploader.username}</span>
+                            <span aria-hidden>·</span>
+                        </>)}
+                        <span className="flex-shrink-0">{timeAgo}</span>
+                    </div>
+
+                    {isOwner && item && (
+                        <div className="flex items-center gap-2">
+                            {item.isPublic && (
+                                <button
+                                    type="button"
+                                    onClick={copyLink}
+                                    className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary px-2 py-1 rounded-md hover:bg-hover transition-colors duration-150"
+                                >
+                                    {linkCopied ? <><Check size={14} /> Copied</> : <><LinkIcon size={14} /> Copy link</>}
+                                </button>
+                            )}
+                            <VisibilityToggle
+                                isPublic={item.isPublic}
+                                onChange={changeVisibility}
+                                disabled={isSavingVisibility}
+                            />
+                        </div>
+                    )}
+                </div>
+                {visibilityError && <p className="text-error text-sm mt-1">{visibilityError}</p>}
+
+                {item?.description && (
+                    <p className="text-sm text-text-body mt-3 whitespace-pre-wrap break-words">{item.description}</p>
+                )}
             </Box>
         </div>
     );

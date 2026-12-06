@@ -42,24 +42,50 @@ public class VodService {
     }
 
     /**
-     * Returns the VoD with the given ID, verifying ownership by {@code user}.
+     * Returns the VoD with the given ID if {@code user} may view it: anyone may view a public
+     * VoD, only its owner may view a private one.
+     * <p>
+     * A private VoD is reported as not found to everyone but its owner, so its existence
+     * is not revealed.
      *
      * @param id   the ID of the VoD to retrieve
-     * @param user the user requesting the VoD
+     * @param user the user requesting the VoD, or {@code null} if anonymous
      * @return the matching {@link Vod} entity
-     * @throws VodNotFoundException      if no VoD with {@code id} exists
-     * @throws ForbiddenException        if {@code user} does not own the VoD
+     * @throws VodNotFoundException if no VoD with {@code id} exists, or it is private and
+     *                              {@code user} is not its owner
      */
     public Vod getVodById(Long id, User user) {
-        AuthGuard.requireUser(user);
-        Vod vod = vodRepository.findById(id)
-                .orElseThrow(() -> new VodNotFoundException("Vod ID " + id + " does not exist"));
+        Vod vod = findVod(id);
 
-        if (!user.getId().equals(vod.getUser().getId())) {
-            throw new ForbiddenException("You are not authorized to access this VoD");
+        if (!vod.isPublic() && !isOwner(vod, user)) {
+            throw vodNotFound(id);
         }
 
         return vod;
+    }
+
+    // Private VoDs 404 for non-owners so their existence isn't revealed; public ones 403.
+    private Vod getOwnedVod(Long id, User user) {
+        AuthGuard.requireUser(user);
+        Vod vod = getVodById(id, user);
+
+        if (!isOwner(vod, user)) {
+            throw new ForbiddenException("You are not authorized to modify this VoD");
+        }
+
+        return vod;
+    }
+
+    private Vod findVod(Long id) {
+        return vodRepository.findById(id).orElseThrow(() -> vodNotFound(id));
+    }
+
+    private static boolean isOwner(Vod vod, User user) {
+        return user != null && user.getId().equals(vod.getUser().getId());
+    }
+
+    private static VodNotFoundException vodNotFound(Long id) {
+        return new VodNotFoundException("Vod ID " + id + " does not exist");
     }
 
     /**
@@ -82,11 +108,11 @@ public class VodService {
      * @param newFields fields to overwrite; any null field is ignored
      * @param user      the user requesting the update
      * @return the updated VoD as persisted in the database
-     * @throws VodNotFoundException      if no VoD with {@code id} exists
-     * @throws ForbiddenException        if {@code user} does not own the VoD
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private and not owned by {@code user}
+     * @throws ForbiddenException        if the VoD is public but not owned by {@code user}
      */
     public Vod updateVod(Long id, VodUpdateRequestDTO newFields, User user) {
-        Vod vod = getVodById(id, user);
+        Vod vod = getOwnedVod(id, user);
 
         if (newFields.title() != null) {
             vod.setTitle(newFields.title());
@@ -94,6 +120,10 @@ public class VodService {
 
         if (newFields.description() != null) {
             vod.setDescription(newFields.description());
+        }
+
+        if (newFields.isPublic() != null) {
+            vod.setPublic(newFields.isPublic());
         }
 
         return vodRepository.saveAndFlush(vod);
@@ -104,11 +134,11 @@ public class VodService {
      *
      * @param id   the ID of the VoD to delete
      * @param user the user requesting the deletion
-     * @throws VodNotFoundException      if no VoD with {@code id} exists
-     * @throws ForbiddenException        if {@code user} does not own the VoD
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private and not owned by {@code user}
+     * @throws ForbiddenException        if the VoD is public but not owned by {@code user}
      */
     public void deleteVod(Long id, User user) {
-        Vod vod = getVodById(id, user);
+        Vod vod = getOwnedVod(id, user);
         deleteVodFiles(vod);
         vodRepository.delete(vod);
 
@@ -119,10 +149,10 @@ public class VodService {
      * Returns a streamable resource for the VoD's video file.
      *
      * @param id   the ID of the VoD to download
-     * @param user the user requesting the download
+     * @param user the user requesting the download, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the VoD's video file on disk
-     * @throws VodNotFoundException      if no VoD with {@code id} exists, or the video file is missing on disk
-     * @throws ForbiddenException        if {@code user} does not own the VoD
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, it is private and not owned by
+     *                                   {@code user}, or the video file is missing on disk
      */
     public Resource downloadVod(Long id, User user) {
         Vod vod = getVodById(id, user);
@@ -143,10 +173,10 @@ public class VodService {
      * Returns a streamable resource for the VoD's thumbnail image.
      *
      * @param id   the ID of the VoD whose thumbnail to download
-     * @param user the user requesting the thumbnail
+     * @param user the user requesting the thumbnail, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the thumbnail file on disk
-     * @throws VodNotFoundException      if no VoD with {@code id} exists, or the thumbnail file is missing on disk
-     * @throws ForbiddenException        if {@code user} does not own the VoD
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, it is private and not owned by
+     *                                   {@code user}, or the thumbnail file is missing on disk
      */
     public Resource downloadThumbnail(Long id, User user) {
         Vod vod = getVodById(id, user);

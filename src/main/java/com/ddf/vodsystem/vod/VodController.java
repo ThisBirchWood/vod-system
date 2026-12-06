@@ -1,6 +1,7 @@
 package com.ddf.vodsystem.vod;
 
 import com.ddf.vodsystem.common.dto.APIResponse;
+import com.ddf.vodsystem.user.UploaderDTO;
 import com.ddf.vodsystem.user.User;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
@@ -37,7 +38,7 @@ public class VodController {
     }
 
     /**
-     * Retrieves a single VoD owned by the authenticated user.
+     * Retrieves a single VoD: any public one, or a private one owned by the authenticated user.
      *
      * @param id the ID of the VoD to retrieve
      * @return {@code 200 OK} wrapping the VoD as a {@link VodResponseDTO} DTO
@@ -53,7 +54,7 @@ public class VodController {
      * Applies a partial update to a VoD's metadata; null fields are left unchanged.
      *
      * @param id           the ID of the VoD to update
-     * @param updateFields the title and/or description to overwrite
+     * @param updateFields the title, description and/or visibility to overwrite
      * @return {@code 200 OK} wrapping the updated VoD as a {@link VodResponseDTO} DTO
      */
     @PatchMapping("/{id}")
@@ -104,7 +105,7 @@ public class VodController {
     }
 
     /**
-     * Streams the VoD's thumbnail image with a public cache policy.
+     * Streams the VoD's thumbnail image with a private (browser-only) cache policy.
      *
      * @param id the ID of the VoD whose thumbnail to download
      * @return {@code 200 OK} with the thumbnail resource, or {@code 404 Not Found} if the file is missing
@@ -120,7 +121,8 @@ public class VodController {
         }
 
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(2, TimeUnit.DAYS).cachePublic())
+                // private: visibility can change, so shared caches must not keep serving it
+                .cacheControl(CacheControl.maxAge(2, TimeUnit.DAYS).cachePrivate())
                 .lastModified(resource.lastModified())
                 .header(HttpHeaders.CONTENT_DISPOSITION, String.format(FILENAME_HEADER, resource.getFilename()))
                 .contentType(MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM))
@@ -134,7 +136,9 @@ public class VodController {
                 vod.getTitle(),
                 vod.getDescription(),
                 vod.getDuration(),
-                vod.getCreatedAt()
+                vod.getCreatedAt(),
+                vod.isPublic(),
+                UploaderDTO.from(vod.getUser())
         );
     }
 }

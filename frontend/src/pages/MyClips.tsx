@@ -2,7 +2,7 @@ import VideoCard from "../components/video/VideoCard";
 import TimeGroupedGrid from "../components/video/TimeGroupedGrid";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getClips, deleteClip } from "../utils/api/clips";
+import { getClips, deleteClip, patchClip } from "../utils/api/clips";
 import { stringToDate } from "../utils/utils";
 import type { Clip } from "../utils/types";
 
@@ -18,6 +18,15 @@ const MyClips = () => {
             .catch((err) => setError(err))
             .finally(() => setLoading(false));
     }, []);
+
+    const handleToggleVisibility = async (clip: Clip) => {
+        try {
+            const updated = await patchClip(clip.id, { isPublic: !clip.isPublic });
+            setClips(prev => prev.map(item => item.id === updated.id ? { ...item, isPublic: updated.isPublic } : item));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to change visibility");
+        }
+    };
 
     const handleDelete = async (id: number) => {
         try {
@@ -43,6 +52,8 @@ const MyClips = () => {
                         duration={clip.duration}
                         createdAt={clip.createdAt}
                         onEdit={() => navigate(`/clips/${clip.id}/edit`)}
+                        isPublic={clip.isPublic}
+                        onToggleVisibility={() => handleToggleVisibility(clip)}
                         onDelete={() => handleDelete(clip.id)}
                     />
                 )}

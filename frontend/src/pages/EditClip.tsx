@@ -4,6 +4,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import { getClipById, patchClip } from "../utils/api/clips.ts";
 import Box from "../components/Box.tsx";
 import PrimaryButton from "../components/buttons/PrimaryButton.tsx";
+import VisibilityToggle from "../components/VisibilityToggle.tsx";
 
 const inputClass = "border border-hairline bg-fields rounded-md w-full p-2 text-sm focus:outline-none focus:ring-2 focus:ring-muted transition-colors";
 
@@ -13,6 +14,7 @@ const EditClip = () => {
 
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
+    const [isPublic, setIsPublic] = useState(false);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -25,6 +27,7 @@ const EditClip = () => {
                 if (clip) {
                     setTitle(clip.title ?? "");
                     setDescription(clip.description ?? "");
+                    setIsPublic(clip.isPublic);
                 }
             })
             .catch(() => setError("Failed to load clip."))
@@ -36,7 +39,7 @@ const EditClip = () => {
         setSaving(true);
         setError(null);
         try {
-            await patchClip(Number(id), { title, description });
+            await patchClip(Number(id), { title, description, isPublic });
             setSaved(true);
             setTimeout(() => setSaved(false), 2000);
         } catch (err) {
@@ -82,6 +85,16 @@ const EditClip = () => {
                             rows={4}
                             className={inputClass + " resize-none"}
                         />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                        <label className="text-sm font-medium text-text-secondary">Visibility</label>
+                        <div className="flex items-center gap-3">
+                            <VisibilityToggle isPublic={isPublic} onChange={setIsPublic} />
+                            <span className="text-xs text-muted">
+                                {isPublic ? "Anyone with the link can watch." : "Only you can watch."}
+                            </span>
+                        </div>
                     </div>
 
                     {error && <p className="text-sm text-error">{error}</p>}

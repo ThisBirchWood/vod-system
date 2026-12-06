@@ -2,7 +2,7 @@ import VideoCard from "../components/video/VideoCard";
 import TimeGroupedGrid from "../components/video/TimeGroupedGrid";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getVods, deleteVod } from "../utils/api/vods";
+import { getVods, deleteVod, patchVod } from "../utils/api/vods";
 import { stringToDate } from "../utils/utils";
 import type { Vod } from "../utils/types";
 
@@ -18,6 +18,15 @@ const MyVods = () => {
             .catch((err) => setError(err instanceof Error ? err.message : "Failed to load vods"))
             .finally(() => setLoading(false));
     }, []);
+
+    const handleToggleVisibility = async (vod: Vod) => {
+        try {
+            const updated = await patchVod(vod.id, { isPublic: !vod.isPublic });
+            setVods(prev => prev.map(item => item.id === updated.id ? { ...item, isPublic: updated.isPublic } : item));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed to change visibility");
+        }
+    };
 
     const handleDelete = async (id: number) => {
         try {
@@ -46,6 +55,8 @@ const MyVods = () => {
                         playerPath="/vod"
                         itemLabel="vod"
                         onEdit={() => navigate(`/vods/${vod.id}/edit`)}
+                        isPublic={vod.isPublic}
+                        onToggleVisibility={() => handleToggleVisibility(vod)}
                         onDelete={() => handleDelete(vod.id)}
                     />
                 )}

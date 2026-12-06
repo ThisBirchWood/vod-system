@@ -1,0 +1,21 @@
+meta {
+  name: Get Public Clip (Anonymous)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{base_url}}/clips/5
+  body: none
+  auth: none
+}
+
+docs {
+  Fetches a Clip without credentials. Returns 200 if the Clip is public,
+  404 if it is private (or does not exist).
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
