@@ -37,6 +37,11 @@ func main() {
 
 	obsInstance, err := obs.Launch()
 
+	if err != nil {
+		fmt.Println("no obs installation candidates")
+		os.Exit(1)
+	}
+
 	defer func(obsInstance *obs.OBS, timeout time.Duration) {
 		_ = obsInstance.Stop(timeout)
 	}(obsInstance, 10*time.Second)
