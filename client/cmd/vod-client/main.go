@@ -33,7 +33,16 @@ func main() {
 		}
 	}()
 
-	obs.Setup()
+	session, err := obs.Setup()
+
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "error: obs failed to start: %v\n", err)
+		return
+	}
+
+	defer func(oSession *obs.Session) {
+		_ = oSession.Close()
+	}(session)
 
 	// Open Window
 	a := app.New()
