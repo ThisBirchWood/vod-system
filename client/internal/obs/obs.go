@@ -23,6 +23,11 @@ type Client struct {
 	ws *goobs.Client
 }
 
+type Session struct {
+	process *Process
+	client  *Client
+}
+
 func (o *Process) Done() <-chan struct{} { return o.done }
 
 func (o *Process) Stop(timeout time.Duration) error {
@@ -39,29 +44,43 @@ func (o *Process) Stop(timeout time.Duration) error {
 	return o.err
 }
 
-func Setup() error {
+func Setup() (*Session, error) {
+	// Launch OBS
 	obsInstance, err := Launch()
 
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "no obs installation candidates\n")
-		return err
+		return nil, err
 	}
 
-	defer func(obsInstance *Process, timeout time.Duration) {
-		_ = obsInstance.Stop(timeout)
-	}(obsInstance, 10*time.Second)
-
+	// Connect OBS Socket
 	obsClient, err := NewWebsocketClient("localhost", "4455", "6BQWrpHLbyJxNLPJ")
 	if err != nil {
+		_ = obsClient.Close()
 		_, _ = fmt.Fprintf(os.Stderr, "obs: failed to connect websocket\n")
+		return nil, err
+	}
+
+	// Start Stream
+	err = obsClient.StartStream()
+	if err != nil {
+		_ = obsClient.Close()
+		return nil, err
+	}
+
+	return &Session{
+		process: obsInstance,
+		client:  obsClient,
+	}, nil
+}
+
+func (s *Session) Close() error {
+	err := s.client.Close()
+	if err != nil {
 		return err
 	}
 
-	defer func(client *Client) {
-		_ = client.Close()
-	}(obsClient)
-
-	err = obsClient.StartStream()
+	err = s.process.Stop(10 * time.Second)
 	if err != nil {
 		return err
 	}
