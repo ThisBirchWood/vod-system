@@ -3,6 +3,7 @@ package obs
 import (
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/andreykaipov/goobs"
 )
@@ -28,6 +29,27 @@ func NewWebsocketClient(ip, port, password string) (*Client, error) {
 		password: password,
 		ws:       ws,
 	}, nil
+}
+
+func NewWebsocketClientWithRetry(ip, port, password string, attempts int) (*Client, error) {
+	var err error
+	var client *Client
+	sleepTime := time.Second * 1
+
+	for i := range attempts {
+		if client, err = NewWebsocketClient(ip, port, password); err == nil {
+			return client, err
+		}
+		fmt.Printf("obs: failed to connect to websocket, retrying in %f seconds...\n", sleepTime.Seconds())
+
+		if i < attempts-1 {
+			time.Sleep(sleepTime)
+		}
+
+		sleepTime *= 2
+	}
+
+	return nil, err
 }
 
 func (c *Client) Close() error {
