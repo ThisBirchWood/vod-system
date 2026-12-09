@@ -54,9 +54,9 @@ func Setup() (*Session, error) {
 	}
 
 	// Connect OBS Socket
-	obsClient, err := NewWebsocketClient("localhost", "4455", "6BQWrpHLbyJxNLPJ")
+	obsClient, err := NewWebsocketClientWithRetry("localhost", "4455", "6BQWrpHLbyJxNLPJ", 5)
 	if err != nil {
-		_ = obsClient.Close()
+		_ = obsInstance.Stop(time.Second * 10)
 		_, _ = fmt.Fprintf(os.Stderr, "obs: failed to connect websocket\n")
 		return nil, err
 	}
