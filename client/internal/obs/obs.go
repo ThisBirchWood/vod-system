@@ -64,6 +64,7 @@ func Setup() (*Session, error) {
 	// Start Stream
 	err = obsClient.StartStream()
 	if err != nil {
+		_ = obsInstance.Stop(time.Second * 10)
 		_ = obsClient.Close()
 		return nil, err
 	}

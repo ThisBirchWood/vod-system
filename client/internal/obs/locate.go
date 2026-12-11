@@ -8,8 +8,9 @@ import (
 var ErrNotInstalled = errors.New("obs: not installed")
 
 type LaunchCandidate struct {
-	Bin  string
-	Args []string
+	Bin    string
+	Args   []string
+	Config string
 }
 
 func Locate() (LaunchCandidate, error) {
