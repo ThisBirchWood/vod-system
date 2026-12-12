@@ -11,14 +11,22 @@ import (
 	"github.com/andreykaipov/goobs"
 )
 
-type WebsocketConfig struct {
+type client struct {
+	ip       string
+	port     string
+	password string
+
+	ws *goobs.Client
+}
+
+type websocketConfig struct {
 	ServerPort     int    `json:"server_port"`
 	ServerPassword string `json:"server_password"`
 }
 
-// NewWebsocketClient connects to an obs-websocket server (v5, default port 4455)
-// and returns a Client wrapping the authenticated connection.
-func NewWebsocketClient(ip, port, password string) (*Client, error) {
+// newWebsocketClient connects to an obs-websocket server (v5, default port 4455)
+// and returns a client wrapping the authenticated connection.
+func newWebsocketClient(ip, port, password string) (*client, error) {
 	addr := net.JoinHostPort(ip, port)
 
 	var opts []goobs.Option
@@ -31,7 +39,7 @@ func NewWebsocketClient(ip, port, password string) (*Client, error) {
 		return nil, fmt.Errorf("connect obs websocket %s: %w", addr, err)
 	}
 
-	return &Client{
+	return &client{
 		ip:       ip,
 		port:     port,
 		password: password,
@@ -39,16 +47,15 @@ func NewWebsocketClient(ip, port, password string) (*Client, error) {
 	}, nil
 }
 
-func NewWebsocketClientWithRetry(ip, port, password string, attempts int) (*Client, error) {
+func newWebsocketClientWithRetry(ip, port, password string, attempts int) (*client, error) {
 	var err error
-	var client *Client
+	var c *client
 	sleepTime := time.Second * 1
 
 	for i := range attempts {
-		if client, err = NewWebsocketClient(ip, port, password); err == nil {
-			return client, err
+		if c, err = newWebsocketClient(ip, port, password); err == nil {
+			return c, nil
 		}
-		fmt.Printf("obs: failed to connect to websocket, retrying in %f seconds...\n", sleepTime.Seconds())
 
 		if i < attempts-1 {
 			time.Sleep(sleepTime)
@@ -60,39 +67,36 @@ func NewWebsocketClientWithRetry(ip, port, password string, attempts int) (*Clie
 	return nil, err
 }
 
-// Returns Port, Password and Error
-func GetWebsocketConfig(obsConfigPath string) (WebsocketConfig, error) {
+func getWebsocketConfig(obsConfigPath string) (websocketConfig, error) {
 	path := filepath.Join(obsConfigPath, "plugin_config", "obs-websocket", "config.json")
 	data, err := os.ReadFile(path)
-
 	if err != nil {
-		fmt.Println("read error:", err)
-		return WebsocketConfig{}, err
+		return websocketConfig{}, fmt.Errorf("read obs websocket config %s: %w", path, err)
 	}
 
-	var cfg WebsocketConfig
+	var cfg websocketConfig
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return WebsocketConfig{}, err
+		return websocketConfig{}, fmt.Errorf("parse obs websocket config %s: %w", path, err)
 	}
 
 	return cfg, nil
 }
 
-func (c *Client) Close() error {
+func (c *client) close() error {
 	if c.ws == nil {
 		return nil
 	}
 	return c.ws.Disconnect()
 }
 
-func (c *Client) StartStream() error {
+func (c *client) startStream() error {
 	if _, err := c.ws.Stream.StartStream(); err != nil {
 		return fmt.Errorf("start stream: %w", err)
 	}
 	return nil
 }
 
-func (c *Client) EndStream() error {
+func (c *client) endStream() error {
 	if _, err := c.ws.Stream.StopStream(); err != nil {
 		return fmt.Errorf("stop stream: %w", err)
 	}

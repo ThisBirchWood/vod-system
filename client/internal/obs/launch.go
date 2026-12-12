@@ -2,21 +2,43 @@ package obs
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"time"
 )
 
-func Launch(candidate LaunchCandidate) (*Process, error) {
-	cmd := exec.Command(candidate.Bin, append(candidate.Args, "--minimize-to-tray")...)
+type process struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	err  error
+}
+
+func launch(candidate launchCandidate) (*process, error) {
+	cmd := exec.Command(candidate.bin, append(candidate.args, "--minimize-to-tray", "--disable-shutdown-check")...)
 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start obs: %w", err)
 	}
 
-	o := &Process{cmd: cmd, done: make(chan struct{})}
+	p := &process{cmd: cmd, done: make(chan struct{})}
 	go func() {
-		o.err = cmd.Wait()
-		close(o.done)
+		p.err = cmd.Wait()
+		close(p.done)
 	}()
 
-	return o, nil
+	return p, nil
+}
+
+func (p *process) stop(timeout time.Duration) error {
+	if err := p.cmd.Process.Signal(os.Interrupt); err != nil {
+		_ = p.cmd.Process.Kill()
+	}
+
+	select {
+	case <-p.done:
+	case <-time.After(timeout):
+		_ = p.cmd.Process.Kill()
+		<-p.done
+	}
+	return p.err
 }
