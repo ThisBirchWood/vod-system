@@ -1,12 +1,20 @@
 package obs
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/andreykaipov/goobs"
 )
+
+type WebsocketConfig struct {
+	ServerPort     int    `json:"server_port"`
+	ServerPassword string `json:"server_password"`
+}
 
 // NewWebsocketClient connects to an obs-websocket server (v5, default port 4455)
 // and returns a Client wrapping the authenticated connection.
@@ -50,6 +58,24 @@ func NewWebsocketClientWithRetry(ip, port, password string, attempts int) (*Clie
 	}
 
 	return nil, err
+}
+
+// Returns Port, Password and Error
+func GetWebsocketConfig(obsConfigPath string) (WebsocketConfig, error) {
+	path := filepath.Join(obsConfigPath, "plugin_config", "obs-websocket", "config.json")
+	data, err := os.ReadFile(path)
+
+	if err != nil {
+		fmt.Println("read error:", err)
+		return WebsocketConfig{}, err
+	}
+
+	var cfg WebsocketConfig
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return WebsocketConfig{}, err
+	}
+
+	return cfg, nil
 }
 
 func (c *Client) Close() error {

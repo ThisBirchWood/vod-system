@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"time"
 
 	"github.com/andreykaipov/goobs"
@@ -46,7 +47,13 @@ func (o *Process) Stop(timeout time.Duration) error {
 
 func Setup() (*Session, error) {
 	// Launch OBS
-	obsInstance, err := Launch()
+	candidate, err := Locate()
+	if err != nil {
+		fmt.Fprint(os.Stderr, "obs: could not find installation candidate")
+		return nil, err
+	}
+
+	obsInstance, err := Launch(candidate)
 
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "no obs installation candidates\n")
@@ -54,7 +61,8 @@ func Setup() (*Session, error) {
 	}
 
 	// Connect OBS Socket
-	obsClient, err := NewWebsocketClientWithRetry("localhost", "4455", "6BQWrpHLbyJxNLPJ", 5)
+	websocketConfig, err := GetWebsocketConfig(candidate.Config)
+	obsClient, err := NewWebsocketClientWithRetry("localhost", strconv.Itoa(websocketConfig.ServerPort), websocketConfig.ServerPassword, 5)
 	if err != nil {
 		_ = obsInstance.Stop(time.Second * 10)
 		_, _ = fmt.Fprintf(os.Stderr, "obs: failed to connect websocket\n")
