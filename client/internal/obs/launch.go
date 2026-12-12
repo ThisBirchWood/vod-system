@@ -5,11 +5,7 @@ import (
 	"os/exec"
 )
 
-func Launch() (*Process, error) {
-	candidate, err := Locate()
-	if err != nil {
-		return nil, fmt.Errorf("no obs")
-	}
+func Launch(candidate LaunchCandidate) (*Process, error) {
 	cmd := exec.Command(candidate.Bin, append(candidate.Args, "--minimize-to-tray")...)
 
 	if err := cmd.Start(); err != nil {
