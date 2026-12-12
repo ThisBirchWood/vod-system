@@ -1,6 +1,7 @@
 package obs
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -50,13 +51,19 @@ func Setup() (*Session, error) {
 }
 
 func (s *Session) Close() error {
+	var errs []error
+
+	if err := s.client.endStream(); err != nil {
+		errs = append(errs, err)
+	}
+
 	if err := s.client.close(); err != nil {
-		return err
+		errs = append(errs, err)
 	}
 
 	if err := s.process.stop(10 * time.Second); err != nil {
-		return err
+		errs = append(errs, err)
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
