@@ -5,16 +5,16 @@ import (
 	"path/filepath"
 )
 
-func candidates() []LaunchCandidate {
+func candidates() []launchCandidate {
 	home, _ := os.UserHomeDir()
-	return []LaunchCandidate{
+	return []launchCandidate{
 		{
-			Bin:    "/Applications/OBS.app/Contents/MacOS/OBS",
-			Config: filepath.Join(home, "Library/Application Support/obs-studio"),
+			bin:    "/Applications/OBS.app/Contents/MacOS/OBS",
+			config: filepath.Join(home, "Library/Application Support/obs-studio"),
 		},
 		{
-			Bin:    filepath.Join(home, "Applications/OBS.app/Contents/MacOS/OBS"),
-			Config: filepath.Join(home, "Library/Application Support/obs-studio"),
+			bin:    filepath.Join(home, "Applications/OBS.app/Contents/MacOS/OBS"),
+			config: filepath.Join(home, "Library/Application Support/obs-studio"),
 		},
 	}
 }

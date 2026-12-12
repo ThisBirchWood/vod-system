@@ -7,17 +7,17 @@ import (
 
 var ErrNotInstalled = errors.New("obs: not installed")
 
-type LaunchCandidate struct {
-	Bin    string
-	Args   []string
-	Config string
+type launchCandidate struct {
+	bin    string
+	args   []string
+	config string
 }
 
-func Locate() (LaunchCandidate, error) {
+func locate() (launchCandidate, error) {
 	for _, c := range candidates() { // defined in the per-OS file
-		if _, err := exec.LookPath(c.Bin); err == nil {
+		if _, err := exec.LookPath(c.bin); err == nil {
 			return c, nil
 		}
 	}
-	return LaunchCandidate{}, ErrNotInstalled
+	return launchCandidate{}, ErrNotInstalled
 }
