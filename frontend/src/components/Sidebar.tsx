@@ -14,7 +14,7 @@ const Sidebar = ({className}: props) => {
 
     return (
         <aside className={clsx("h-screen flex flex-col bg-sidebar border-r border-hairline p-2 items-center gap-1", className)}>
-            <h2 className={"font-heading text-2xl mt-1"}>The VoD System</h2>
+            <h2 className={"font-heading text-2xl mt-1"}>VoD System</h2>
 
             <nav className="flex flex-col flex-1 items-center w-3/4">
                 <Divider />
