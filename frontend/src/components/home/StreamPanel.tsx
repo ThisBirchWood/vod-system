@@ -7,18 +7,12 @@ import JobStatus from "../stream/JobStatus.tsx";
 import type { TrackedJob } from "../../hooks/useJobTracker.ts";
 import { createMarker, getMarkers } from "../../utils/api/markers.ts";
 import { clipSection } from "../../utils/api/media.ts";
+import { CLIP_PRESETS, clipPresetClass } from "../../utils/clipPresets.ts";
 import type { Marker, StreamHistoryItem } from "../../utils/types.ts";
 import { dateToTimeAgo, formatDuration, formatLocalTime, formatTime, stringToDate } from "../../utils/utils.ts";
 
 const inputClass = "border border-hairline bg-fields rounded-md w-full p-2 text-sm focus:outline-none focus:ring-2 focus:ring-muted transition-colors";
 const secondaryButtonClass = "inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-ring bg-card text-sm text-text-strong hover:bg-hover transition-colors duration-150";
-
-const CLIP_PRESETS: { seconds: number, label: string }[] = [
-    { seconds: 30, label: "30s" },
-    { seconds: 60, label: "1m" },
-    { seconds: 120, label: "2m" },
-    { seconds: 300, label: "5m" },
-];
 
 const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -194,13 +188,13 @@ const LivePanel = ({ streamId, startDate, jobs, addJob }: LiveProps) => {
                         aria-label="Clip title"
                         className={inputClass}
                     />
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                         {CLIP_PRESETS.map(({ seconds, label }) => (
                             <button
                                 key={seconds}
                                 onClick={() => handleClip(seconds, label)}
                                 disabled={clipBusy !== null}
-                                className="h-10 rounded-lg border border-terracotta/40 text-sm font-medium text-terracotta hover:bg-terracotta hover:text-on-accent disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-terracotta transition-colors duration-150 tabular-nums"
+                                className={clipPresetClass}
                             >
                                 {clipBusy === seconds ? "…" : label}
                             </button>

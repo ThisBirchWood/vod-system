@@ -81,6 +81,14 @@ type Marker = {
     timestamp: string,
 }
 
+// One end of a section to save. A marker click seeds `time` and records the
+// marker in `markerId`; the time may then be edited freely, or typed with no
+// marker at all (markerId null).
+type SectionBound = {
+    time: Date | null,
+    markerId: number | null,
+}
+
 export type {
     APIResponse,
     VideoMetadata,
@@ -91,5 +99,6 @@ export type {
     JobResponse,
     StreamStatus,
     StreamHistoryItem,
-    Marker
+    Marker,
+    SectionBound
 }

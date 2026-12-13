@@ -5,18 +5,22 @@ import clsx from "clsx";
 import Box from "../components/Box.tsx";
 import CardHeader from "../components/CardHeader.tsx";
 import MarkerList from "../components/stream/MarkerList.tsx";
+import SectionTimeField from "../components/stream/SectionTimeField.tsx";
 import JobStatus from "../components/stream/JobStatus.tsx";
 import PrimaryButton from "../components/buttons/PrimaryButton.tsx";
 import { useAuth } from "../auth/useAuth.ts";
 import useCurrentStream from "../hooks/useCurrentStream.ts";
 import useJobTracker from "../hooks/useJobTracker.ts";
 import { getMarkers, createMarker, deleteMarker } from "../utils/api/markers.ts";
-import { saveSectionByMarkers, clipSection } from "../utils/api/media.ts";
-import type { Marker } from "../utils/types.ts";
-import { datePrefix, formatLocalDate, stringToDate } from "../utils/utils.ts";
+import { saveSection, clipSection } from "../utils/api/media.ts";
+import { CLIP_PRESETS, clipPresetClass } from "../utils/clipPresets.ts";
+import type { Marker, SectionBound } from "../utils/types.ts";
+import { datePrefix, formatLocalDate, formatTime, resolveClockTime, stringToDate } from "../utils/utils.ts";
 
 const inputClass = "border border-hairline bg-fields rounded-md w-full p-2 text-sm focus:outline-none focus:ring-2 focus:ring-muted transition-colors";
 const labelClass = "font-data text-[11px] text-muted uppercase tracking-[0.12em]";
+
+const EMPTY_BOUND: SectionBound = { time: null, markerId: null };
 
 const StreamControl = () => {
     const { user } = useAuth();
@@ -29,9 +33,12 @@ const StreamControl = () => {
     const [clipTitle, setClipTitle] = useState("");
     const [clipDescription, setClipDescription] = useState("");
     const [clipError, setClipError] = useState<string | null>(null);
+    // Which clip request is in flight: a preset's seconds, "custom" for the
+    // duration field, or null when idle.
+    const [clipBusy, setClipBusy] = useState<number | "custom" | null>(null);
 
-    const [startMarkerId, setStartMarkerId] = useState<string>("");
-    const [endMarkerId, setEndMarkerId] = useState<string>("");
+    const [start, setStart] = useState<SectionBound>(EMPTY_BOUND);
+    const [end, setEnd] = useState<SectionBound>(EMPTY_BOUND);
     const [markerSaveTitle, setMarkerSaveTitle] = useState(() => datePrefix());
     const [markerSaveDescription, setMarkerSaveDescription] = useState("");
     const [markerSaveError, setMarkerSaveError] = useState<string | null>(null);
@@ -67,34 +74,41 @@ const StreamControl = () => {
         }
     };
 
-    const handleClip = async () => {
+    const handleClip = async (seconds: number, label: string, busyKey: number | "custom") => {
         setClipError(null);
+        setClipBusy(busyKey);
         try {
-            const uuid = await clipSection(clipDuration, clipTitle || undefined, clipDescription || undefined);
-            addJob(uuid, `Clip (last ${clipDuration}s)`);
+            const title = clipTitle.trim();
+            const uuid = await clipSection(seconds, title || undefined, clipDescription.trim() || undefined);
+            addJob(uuid, title ? `“${title}”` : `Clip (last ${label})`);
             setClipTitle("");
             setClipDescription("");
         } catch (err) {
             setClipError(err instanceof Error ? err.message : "Failed to clip section");
+        } finally {
+            setClipBusy(null);
         }
     };
 
-    const handleSaveByMarkers = async () => {
+    const rangeBackwards = start.time !== null && end.time !== null && start.time >= end.time;
+
+    const handleSaveSection = async () => {
         setMarkerSaveError(null);
-        if (!startMarkerId || !endMarkerId) {
-            setMarkerSaveError("Pick a start and an end marker from the timeline");
+        if (!start.time || !end.time) {
+            setMarkerSaveError("Set a start and an end time — tap a marker or type one");
             return;
         }
+        if (rangeBackwards) return;
         try {
-            const uuid = await saveSectionByMarkers(
-                Number(startMarkerId),
-                Number(endMarkerId),
+            const uuid = await saveSection(
+                start.time.toISOString(),
+                end.time.toISOString(),
                 markerSaveTitle || undefined,
                 markerSaveDescription || undefined
             );
-            addJob(uuid, "Save (by markers)");
-            setStartMarkerId("");
-            setEndMarkerId("");
+            addJob(uuid, "Save section");
+            setStart(EMPTY_BOUND);
+            setEnd(EMPTY_BOUND);
             setMarkerSaveTitle(datePrefix());
             setMarkerSaveDescription("");
         } catch (err) {
@@ -105,22 +119,40 @@ const StreamControl = () => {
     const handleDeleteMarker = async (id: number) => {
         try {
             await deleteMarker(id);
-            if (startMarkerId === String(id)) setStartMarkerId("");
-            if (endMarkerId === String(id)) setEndMarkerId("");
+            // Keep the time — it may have been adjusted — but it no longer has a source.
+            if (start.markerId === id) setStart((b) => ({ ...b, markerId: null }));
+            if (end.markerId === id) setEnd((b) => ({ ...b, markerId: null }));
             refreshMarkers();
         } catch (err) {
             setMarkerError(err instanceof Error ? err.message : "Failed to delete marker");
         }
     };
 
+    // Same cycle as before: fill start, then end, then keep replacing end; tapping
+    // a source marker again clears its slot. A tap overwrites any edited time.
     const handleSelectMarker = (id: number) => {
-        const idStr = String(id);
         setMarkerSaveError(null);
-        if (startMarkerId === idStr) { setStartMarkerId(""); return; }
-        if (endMarkerId === idStr) { setEndMarkerId(""); return; }
-        if (!startMarkerId) { setStartMarkerId(idStr); return; }
-        if (!endMarkerId) { setEndMarkerId(idStr); return; }
-        setEndMarkerId(idStr);
+        const marker = markers.find((m) => m.id === id);
+        if (!marker) return;
+        if (start.markerId === id) { setStart(EMPTY_BOUND); return; }
+        if (end.markerId === id) { setEnd(EMPTY_BOUND); return; }
+        const bound = { time: stringToDate(marker.timestamp), markerId: id };
+        if (!start.time) setStart(bound);
+        else setEnd(bound);
+    };
+
+    const handleTypeTime = (bound: SectionBound, setBound: (b: SectionBound) => void) => (value: string) => {
+        setMarkerSaveError(null);
+        if (!value) { setBound(EMPTY_BOUND); return; }
+        const streamStart = streamDetails?.startDate ? stringToDate(streamDetails.startDate) : null;
+        const time = resolveClockTime(value, bound.time ?? new Date(), streamStart, new Date());
+        if (time) setBound({ ...bound, time });
+    };
+
+    const handleNudge = (bound: SectionBound, setBound: (b: SectionBound) => void) => (seconds: number) => {
+        if (!bound.time) return;
+        setMarkerSaveError(null);
+        setBound({ ...bound, time: new Date(bound.time.getTime() + seconds * 1000) });
     };
 
     if (!user) {
@@ -131,8 +163,8 @@ const StreamControl = () => {
         );
     }
 
-    const startMarker = markers.find((m) => String(m.id) === startMarkerId);
-    const endMarker = markers.find((m) => String(m.id) === endMarkerId);
+    const startMarker = markers.find((m) => m.id === start.markerId);
+    const endMarker = markers.find((m) => m.id === end.markerId);
 
     return (
         <div className="px-8 py-10 max-w-5xl mx-auto flex flex-col gap-5">
@@ -174,8 +206,8 @@ const StreamControl = () => {
                     <MarkerList
                         className="lg:order-last lg:sticky lg:top-6"
                         markers={markers}
-                        startMarkerId={startMarkerId}
-                        endMarkerId={endMarkerId}
+                        start={start}
+                        end={end}
                         error={markerError}
                         onAdd={handleAddMarker}
                         onSelect={handleSelectMarker}
@@ -185,50 +217,73 @@ const StreamControl = () => {
                     {/* Forefront actions */}
                     <div className="flex flex-col gap-5">
                         <Box className="p-6 flex flex-col gap-3">
-                            <CardHeader icon={Film} title="Save between two markers" accent="accent" />
-                            {markers.length < 2 ? (
-                                <p className="text-sm text-muted">Add at least two markers to save a section between them.</p>
-                            ) : (
-                                <>
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={clsx(
-                                            "text-xs font-medium px-2.5 py-1 rounded-full border",
-                                            startMarker ? "border-terracotta text-terracotta bg-selected" : "border-dashed border-inactive text-muted"
-                                        )}>
-                                            {startMarker ? startMarker.message : "Tap a marker to set start"}
-                                        </span>
-                                        <span className="text-inactive-strong">→</span>
-                                        <span className={clsx(
-                                            "text-xs font-medium px-2.5 py-1 rounded-full border",
-                                            endMarker ? "border-olive text-olive bg-selected" : "border-dashed border-inactive text-muted"
-                                        )}>
-                                            {endMarker ? endMarker.message : "Tap a marker to set end"}
-                                        </span>
-                                    </div>
-                                    <input type="text" placeholder="Title" value={markerSaveTitle} onChange={(e) => setMarkerSaveTitle(e.target.value)} className={inputClass} />
-                                    <textarea placeholder="Description" value={markerSaveDescription} onChange={(e) => setMarkerSaveDescription(e.target.value)} rows={2} className={inputClass + " resize-none"} />
-                                    {markerSaveError && <p className="text-sm text-error">{markerSaveError}</p>}
-                                </>
+                            <CardHeader icon={Film} title="Save a section" accent="accent" />
+                            <SectionTimeField
+                                label="Start"
+                                bound={start}
+                                marker={startMarker}
+                                onType={handleTypeTime(start, setStart)}
+                                onNudge={handleNudge(start, setStart)}
+                                onClear={() => setStart(EMPTY_BOUND)}
+                            />
+                            <SectionTimeField
+                                label="End"
+                                bound={end}
+                                marker={endMarker}
+                                onType={handleTypeTime(end, setEnd)}
+                                onNudge={handleNudge(end, setEnd)}
+                                onClear={() => setEnd(EMPTY_BOUND)}
+                            />
+                            {start.time && end.time && (
+                                rangeBackwards
+                                    ? <p className="text-sm text-error">Start must be before end</p>
+                                    : <p className="font-data text-[11px] text-muted uppercase tracking-[0.12em] tabular-nums">
+                                        Length {formatTime((end.time.getTime() - start.time.getTime()) / 1000)}
+                                    </p>
                             )}
-                            <PrimaryButton onClick={handleSaveByMarkers} disabled={markers.length < 2} className="self-start mt-auto">Save</PrimaryButton>
+                            <input type="text" placeholder="Title" value={markerSaveTitle} onChange={(e) => setMarkerSaveTitle(e.target.value)} className={inputClass} />
+                            <textarea placeholder="Description" value={markerSaveDescription} onChange={(e) => setMarkerSaveDescription(e.target.value)} rows={2} className={inputClass + " resize-none"} />
+                            {markerSaveError && <p className="text-sm text-error">{markerSaveError}</p>}
+                            <PrimaryButton onClick={handleSaveSection} disabled={rangeBackwards} className="self-start mt-auto">Save</PrimaryButton>
                         </Box>
 
                         <Box className="p-6 flex flex-col gap-3">
                             <CardHeader icon={Scissors} title="Clip the last few seconds" />
-                            <div className="flex flex-col gap-1.5">
-                                <label className={labelClass}>Duration (seconds)</label>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    value={clipDuration}
-                                    onChange={(e) => setClipDuration(Number(e.target.value))}
-                                    className={inputClass}
-                                />
-                            </div>
                             <input type="text" placeholder="Title" value={clipTitle} onChange={(e) => setClipTitle(e.target.value)} className={inputClass} />
                             <textarea placeholder="Description" value={clipDescription} onChange={(e) => setClipDescription(e.target.value)} rows={2} className={inputClass + " resize-none"} />
+                            {/* One tap clips straight away, with the title and description above. */}
+                            <div className="grid grid-cols-3 gap-2">
+                                {CLIP_PRESETS.map(({ seconds, label }) => (
+                                    <button
+                                        key={seconds}
+                                        onClick={() => handleClip(seconds, label, seconds)}
+                                        disabled={clipBusy !== null}
+                                        className={clipPresetClass}
+                                    >
+                                        {clipBusy === seconds ? "…" : label}
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                                <label className={labelClass}>Or a custom length (seconds)</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        value={clipDuration}
+                                        onChange={(e) => setClipDuration(Number(e.target.value))}
+                                        className={inputClass}
+                                    />
+                                    <PrimaryButton
+                                        onClick={() => handleClip(clipDuration, `${clipDuration}s`, "custom")}
+                                        disabled={clipBusy !== null}
+                                        className="whitespace-nowrap"
+                                    >
+                                        {clipBusy === "custom" ? "Clipping…" : "Clip"}
+                                    </PrimaryButton>
+                                </div>
+                            </div>
                             {clipError && <p className="text-sm text-error">{clipError}</p>}
-                            <PrimaryButton onClick={handleClip} className="self-start mt-auto">Clip</PrimaryButton>
                         </Box>
 
                         <Box className="p-5 flex flex-col gap-3">

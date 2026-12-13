@@ -95,6 +95,29 @@ function datePrefix(date: Date = new Date()): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} `;
 }
 
+// Local clock time as "HH:MM:SS", the value format of <input type="time" step="1">.
+function toClockValue(date: Date): string {
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+// Turns a typed local clock time ("HH:MM" or "HH:MM:SS") into a full Date. A clock
+// time alone doesn't say which day it is, and streams can run past midnight, so
+// try the anchor's day and the days either side: prefer one inside the window,
+// then whichever is closest to the anchor.
+function resolveClockTime(value: string, anchor: Date, windowStart: Date | null, windowEnd: Date): Date | null {
+    const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+    if (!match) return null;
+    const [h, m, s] = [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)];
+    const candidates = [-1, 0, 1].map((offset) =>
+        new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + offset, h, m, s));
+    const inWindow = candidates.filter((c) =>
+        (!windowStart || c >= windowStart) && c <= windowEnd);
+    const pool = inWindow.length > 0 ? inWindow : candidates;
+    const distance = (c: Date) => Math.abs(c.getTime() - anchor.getTime());
+    return pool.reduce((best, c) => distance(c) < distance(best) ? c : best);
+}
+
 type TimeGroup<T> = { label: string, items: T[] };
 
 // Expects items already sorted newest first; groups keep that order.
@@ -110,5 +133,5 @@ function groupByTimeRange<T>(items: T[], getDateString: (item: T) => string): Ti
     return groups;
 }
 
-export { formatTime, formatDuration, stringToDate, dateToTimeAgo, formatLocalDate, formatLocalTime, timeRangeLabel, groupByTimeRange, datePrefix };
+export { formatTime, formatDuration, stringToDate, dateToTimeAgo, formatLocalDate, formatLocalTime, timeRangeLabel, groupByTimeRange, datePrefix, toClockValue, resolveClockTime };
 export type { TimeGroup };
