@@ -35,8 +35,9 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
-### VS Code ###
+### IDEs ###
 .vscode/
+.zed/
 
 ### Generated Files ###
 /videos
@@ -44,3 +45,4 @@ build/
 frontend/.flowbite-react
 
 generated
+*.txt
