@@ -14,8 +14,11 @@ import com.ddf.vodsystem.marker.MarkerNotFoundException;
 import com.ddf.vodsystem.media.command.FFMPEGException;
 import com.ddf.vodsystem.stream.AlreadyStreamingException;
 import com.ddf.vodsystem.stream.NotStreamingException;
+import com.ddf.vodsystem.user.UsernameChangeCooldownException;
+import com.ddf.vodsystem.user.UsernameTakenException;
 import com.ddf.vodsystem.vod.VodMediaUnavailableException;
 import com.ddf.vodsystem.vod.VodNotFoundException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +27,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -277,5 +283,35 @@ public class GlobalExceptionHandler {
         logger.error("MarkerNotFound: {}", ex.getMessage());
         APIResponse<Void> response = new APIResponse<>(ERROR, ex.getMessage(), null);
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+    }
+
+    /**
+     * Handles a requested username that another user already has, returning {@code 409 Conflict}.
+     *
+     * @param ex the thrown exception
+     * @return an error {@link APIResponse}
+     */
+    @ExceptionHandler(UsernameTakenException.class)
+    public ResponseEntity<APIResponse<Void>> handleUsernameTaken(UsernameTakenException ex) {
+        logger.info("UsernameTaken: {}", ex.getMessage());
+        APIResponse<Void> response = new APIResponse<>(ERROR, ex.getMessage(), null);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    /**
+     * Handles a username change attempted before the cooldown has passed, returning
+     * {@code 429 Too Many Requests} with a {@code Retry-After} header.
+     *
+     * @param ex the thrown exception
+     * @return an error {@link APIResponse}
+     */
+    @ExceptionHandler(UsernameChangeCooldownException.class)
+    public ResponseEntity<APIResponse<Void>> handleUsernameCooldown(UsernameChangeCooldownException ex) {
+        logger.info("UsernameChangeCooldown: {}", ex.getMessage());
+        APIResponse<Void> response = new APIResponse<>(ERROR, ex.getMessage(), null);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER,
+                        DateTimeFormatter.RFC_1123_DATE_TIME.format(ex.getNextAllowedAt().atOffset(ZoneOffset.UTC)))
+                .body(response);
     }
 }

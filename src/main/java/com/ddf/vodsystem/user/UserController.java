@@ -51,6 +51,24 @@ public class UserController {
     }
 
     /**
+     * Changes the authenticated user's username. See {@link UserService#changeUsername} for the rules.
+     *
+     * @param body the requested username
+     * @param user the authenticated user
+     * @return {@code 200 OK} wrapping the updated {@link User}; {@code 400} if the name is invalid or
+     *         reserved, {@code 409} if it is taken, {@code 429} if the change cooldown has not passed
+     */
+    @PatchMapping("/me")
+    public ResponseEntity<APIResponse<User>> updateUsername(@RequestBody UsernameUpdateRequestDTO body,
+                                                            @AuthenticationPrincipal User user) {
+        AuthGuard.requireUser(user);
+        User updated = userService.changeUsername(user.getId(), body.username());
+        return ResponseEntity.ok(
+                new APIResponse<>(SUCCESS, "Username updated successfully", updated)
+        );
+    }
+
+    /**
      * Authenticates a user from a Google ID token and starts a session.
      * <p>
      * Sets two HttpOnly cookies: {@code accessToken} (the JWT, path {@code /}) and {@code refreshToken}

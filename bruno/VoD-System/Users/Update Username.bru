@@ -1,0 +1,22 @@
+meta {
+  name: Update Username
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{base_url}}/users/me
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "username": "new_username"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

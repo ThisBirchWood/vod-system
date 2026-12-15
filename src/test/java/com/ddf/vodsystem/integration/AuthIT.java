@@ -85,6 +85,9 @@ class AuthIT extends BaseIntegrationTest {
 
             User user = userRepository.findByGoogleId(google.googleId()).orElseThrow();
             assertThat(user.getEmail()).isEqualTo(google.email());
+            assertThat(user.getUsername())
+                    .as("the default username must not leak the email")
+                    .matches("user_[0-9a-z]{8}");
             assertThat(jwtService.validateTokenAndGetUserId(session.accessToken())).isEqualTo(user.getId());
         }
 

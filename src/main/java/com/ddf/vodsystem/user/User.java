@@ -37,5 +37,8 @@ public class User {
 
     @Column(name = "stream_key")
     private String streamKey;
+
+    @Column(name = "username_changed_at")
+    private Instant usernameChangedAt;
 }
 

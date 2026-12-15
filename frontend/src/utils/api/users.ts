@@ -1,5 +1,5 @@
 import type { APIResponse, User } from "../types.ts";
-import { API_URL } from "./client.ts";
+import { API_URL, apiFetch } from "./client.ts";
 
 // These deliberately use fetch directly rather than apiFetch: they run when
 // there may be no session at all, and apiFetch's refresh-and-retry on 401
@@ -47,4 +47,21 @@ const getUser = async (): Promise<User | null> => {
     return result.data;
 };
 
-export { login, logout, getUser };
+/**
+ * Changes the current user's username. The server lowercases it and enforces
+ * the format, reserved names, uniqueness and the change cooldown; its error
+ * message is thrown as-is so it can be shown to the user.
+ */
+const updateUsername = async (username: string): Promise<User> => {
+    const result = await apiFetch<APIResponse>(API_URL + '/api/v1/users/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username }),
+    });
+
+    if (result.status === 'error') throw new Error(result.message);
+
+    return result.data;
+};
+
+export { login, logout, getUser, updateUsername };

@@ -23,6 +23,7 @@ type User = {
     profilePictureUrl: string,
     streamKey: string,
     createdAt: string,
+    usernameChangedAt: string | null,
 }
 
 type Uploader = {
