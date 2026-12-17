@@ -34,6 +34,8 @@ public class UserService {
     private final TokenService tokenService;
     private final Clock clock;
 
+    private static final int STREAM_KEY_BYTES = 24;
+
     public static final Duration USERNAME_CHANGE_COOLDOWN = Duration.ofDays(30);
 
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-z0-9_]{3,30}$");
@@ -200,6 +202,25 @@ public class UserService {
         }
     }
 
+    /**
+     * Replaces a user's stream key with a new random one. The old key stops working at once.
+     * <p>
+     * Does not check whether the user is live; callers should use {@code StreamService#rotateStreamKey}.
+     *
+     * @param userId the id of the user whose stream key to replace
+     * @return the updated {@link User}, carrying the new key
+     */
+    @Transactional
+    public User regenerateStreamKey(long userId) {
+        // Lock the row so two concurrent rotations cannot interleave
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow();
+
+        user.setStreamKey(generateStreamKey());
+        User saved = userRepository.saveAndFlush(user);
+        logger.info("User ID {} rotated their stream key", user.getId());
+        return saved;
+    }
+
     private User createOrUpdateGoogleUser(GoogleUser googleUser) {
         Optional<User> existingUser = userRepository.findByGoogleId(googleUser.googleId());
         User user;
@@ -210,7 +231,7 @@ public class UserService {
             user.setUsername(generateDefaultUsername());
             user.setRole(0);
             user.setCreatedAt(Instant.now());
-            user.setStreamKey(HexFormat.of().formatHex(generateRandomBytes(24)));
+            user.setStreamKey(generateStreamKey());
         } else {
             user = existingUser.get();
         }
@@ -232,6 +253,10 @@ public class UserService {
             }
         }
         throw new IllegalStateException("Could not generate a unique default username");
+    }
+
+    private String generateStreamKey() {
+        return HexFormat.of().formatHex(generateRandomBytes(STREAM_KEY_BYTES));
     }
 
     private byte[] generateRandomBytes(int length) {

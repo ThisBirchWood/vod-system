@@ -46,3 +46,4 @@ frontend/.flowbite-react
 
 generated
 *.txt
+.claude/

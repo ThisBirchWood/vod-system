@@ -98,4 +98,17 @@ public class StreamController {
                 "Streaming status retrieved",
                 new StreamResponseDTO(false, null))));
     }
+
+    /**
+     * Replaces the authenticated user's stream key with a new random one. The old key stops working at once.
+     *
+     * @param user the authenticated user
+     * @return {@code 200 OK} wrapping the updated {@link User}, carrying the new key;
+     *         {@code 409} if the user is currently streaming
+     */
+    @PostMapping("/key")
+    public ResponseEntity<APIResponse<User>> rotateStreamKey(@AuthenticationPrincipal User user) {
+        User updated = streamService.rotateStreamKey(user);
+        return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Stream key rotated successfully", updated));
+    }
 }

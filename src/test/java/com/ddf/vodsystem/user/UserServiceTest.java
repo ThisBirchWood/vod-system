@@ -409,4 +409,74 @@ class UserServiceTest {
             verifyNoMoreInteractions(userRepository);
         }
     }
+
+    @Nested
+    @DisplayName("regenerateStreamKey()")
+    class regenerateStreamKey {
+        private static final long USER_ID = 1L;
+        private static final String OLD_KEY = "a".repeat(48);
+        private User user;
+
+        @BeforeEach
+        void setUp() {
+            user = createUser(USER_ID, "user_abc12345", "user@example.com");
+            user.setStreamKey(OLD_KEY);
+            lenient().when(userRepository.findByIdForUpdate(USER_ID)).thenReturn(Optional.of(user));
+            lenient().when(userRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void loadsUserWithLock() {
+            userService.regenerateStreamKey(USER_ID);
+
+            verify(userRepository).findByIdForUpdate(USER_ID);
+            verify(userRepository, never()).findById(any());
+        }
+
+        @Test
+        void replacesKeyWithNew48CharHexKey() {
+            User result = userService.regenerateStreamKey(USER_ID);
+
+            String newKey = result.getStreamKey();
+            assertNotEquals(OLD_KEY, newKey);
+            assertEquals(48, newKey.length());
+            assertTrue(newKey.matches("[0-9a-f]+"), () -> "not hex: " + newKey);
+        }
+
+        @Test
+        void savesUpdatedUser() {
+            User result = userService.regenerateStreamKey(USER_ID);
+
+            verify(userRepository).saveAndFlush(userCaptor.capture());
+            assertSame(user, userCaptor.getValue());
+            assertEquals(result.getStreamKey(), userCaptor.getValue().getStreamKey());
+        }
+
+        @Test
+        void consecutiveCalls_produceDifferentKeys() {
+            String first = userService.regenerateStreamKey(USER_ID).getStreamKey();
+            String second = userService.regenerateStreamKey(USER_ID).getStreamKey();
+
+            assertNotEquals(first, second);
+        }
+
+        @Test
+        void leavesOtherFieldsUntouched() {
+            user.setUsernameChangedAt(NOW);
+
+            User result = userService.regenerateStreamKey(USER_ID);
+
+            assertEquals("user_abc12345", result.getUsername());
+            assertEquals("user@example.com", result.getEmail());
+            assertEquals(NOW, result.getUsernameChangedAt());
+        }
+
+        @Test
+        void unknownUser_throws() {
+            when(userRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+
+            assertThrows(NoSuchElementException.class, () -> userService.regenerateStreamKey(99L));
+            verify(userRepository, never()).saveAndFlush(any());
+        }
+    }
 }

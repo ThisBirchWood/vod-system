@@ -49,6 +49,7 @@ class StreamingIT extends BaseIntegrationTest {
     private static final String HEARTBEAT = "/api/v1/stream/heartbeat";
     private static final String CURRENT = "/api/v1/stream/current";
     private static final String HISTORY = "/api/v1/stream/history/";
+    private static final String KEY = "/api/v1/stream/key";
 
     @Autowired private StreamRepository streamRepository;
     @Autowired private StreamService streamService;
@@ -362,7 +363,130 @@ class StreamingIT extends BaseIntegrationTest {
         }
     }
 
+    @Nested
+    @DisplayName("POST /stream/key")
+    class RotateKey {
+
+        @Test
+        void rotatesKeyAndPersistsIt() throws Exception {
+            User user = createUser();
+            String oldKey = user.getStreamKey();
+
+            String newKey = rotate(user);
+
+            assertThat(newKey).matches("[0-9a-f]{48}").isNotEqualTo(oldKey);
+            assertThat(userRepository.findById(user.getId()).orElseThrow().getStreamKey())
+                    .isEqualTo(newKey);
+        }
+
+        @Test
+        void oldKeyIsRejectedAndNewKeyCanStream() throws Exception {
+            User user = createUser();
+            String oldKey = user.getStreamKey();
+
+            String newKey = rotate(user);
+
+            mockMvc.perform(callback(START, oldKey)).andExpect(status().isNotFound());
+            mockMvc.perform(callback(START, newKey)).andExpect(status().isOk());
+            assertThat(streamRepository.findByUser(user)).hasSize(1);
+        }
+
+        @Test
+        void whileLiveIsConflictAndKeyIsUnchanged() throws Exception {
+            User user = createUser();
+            Stream stream = startStream(user);
+
+            mockMvc.perform(post(KEY).with(authenticatedAs(user)))
+                    .andExpect(status().isConflict());
+
+            assertThat(userRepository.findById(user.getId()).orElseThrow().getStreamKey())
+                    .isEqualTo(user.getStreamKey());
+            // The live broadcast keeps working with the key it started on
+            mockMvc.perform(callback(HEARTBEAT, user.getStreamKey())).andExpect(status().isOk());
+            assertThat(activeStream(user).getId()).isEqualTo(stream.getId());
+        }
+
+        @Test
+        void afterStopRotationSucceeds() throws Exception {
+            User user = createUser();
+            startStream(user);
+            stopStream(user);
+
+            String newKey = rotate(user);
+
+            assertThat(newKey).isNotEqualTo(user.getStreamKey());
+        }
+
+        @Test
+        void streamHistoryIsKeptAfterRotation() throws Exception {
+            User user = createUser();
+            startStream(user);
+            stopStream(user);
+
+            rotate(user);
+
+            assertThat(streamRepository.findByUser(user)).hasSize(1);
+        }
+
+        @Test
+        void onlyRotatesTheCallersKey() throws Exception {
+            User caller = createUser();
+            User other = createUser();
+
+            rotate(caller);
+
+            assertThat(userRepository.findById(other.getId()).orElseThrow().getStreamKey())
+                    .isEqualTo(other.getStreamKey());
+        }
+
+        @Test
+        void anonymousIsUnauthorized() throws Exception {
+            mockMvc.perform(post(KEY)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void concurrentRotationsAllSucceedAndLastWriteWins() throws Exception {
+            User user = createUser();
+            int threads = 4;
+            CountDownLatch ready = new CountDownLatch(threads);
+            CountDownLatch go = new CountDownLatch(1);
+            ExecutorService pool = Executors.newFixedThreadPool(threads);
+
+            try {
+                List<Future<String>> results = new ArrayList<>();
+                for (int i = 0; i < threads; i++) {
+                    results.add(pool.submit(() -> {
+                        ready.countDown();
+                        go.await();
+                        return rotate(user);
+                    }));
+                }
+                ready.await();
+                go.countDown();
+
+                List<String> keys = new ArrayList<>();
+                for (Future<String> result : results) {
+                    keys.add(result.get(30, TimeUnit.SECONDS));
+                }
+
+                assertThat(keys).doesNotHaveDuplicates();
+                assertThat(userRepository.findById(user.getId()).orElseThrow().getStreamKey())
+                        .isIn(keys);
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+    }
+
     // Helpers
+
+    /** Rotates the user's stream key, expecting 200, and returns the new key from the response. */
+    private String rotate(User user) throws Exception {
+        String body = mockMvc.perform(post(KEY).with(authenticatedAs(user)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).at("/data/streamKey").asText();
+    }
 
     private static MockHttpServletRequestBuilder callback(String path, String streamKey) {
         return post(path).param("name", streamKey);

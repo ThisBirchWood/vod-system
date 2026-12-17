@@ -123,6 +123,25 @@ public class StreamService {
     }
 
     /**
+     * Replaces the user's stream key with a new random one. The old key stops working at once.
+     * <p>
+     * Refused while the user is live: the stream's segment directory is named after the key, and
+     * nginx keeps calling back with the old key until the broadcast ends.
+     *
+     * @param user the user whose stream key to rotate
+     * @return the updated {@link User}, carrying the new key
+     * @throws AlreadyStreamingException if the user has an active stream
+     */
+    @Transactional
+    public User rotateStreamKey(User user) {
+        AuthGuard.requireUser(user);
+        if (streamRepository.findByUserAndEndDateIsNull(user).isPresent()) {
+            throw new AlreadyStreamingException("Cannot rotate stream key while streaming");
+        }
+        return userService.regenerateStreamKey(user.getId());
+    }
+
+    /**
      * Scheduled sweep that ends streams which have missed heartbeats past the timeout.
      * <p>
      * Runs every 30 seconds; any active stream whose last heartbeat is older than
