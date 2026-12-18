@@ -484,6 +484,8 @@ class StreamingIT extends BaseIntegrationTest {
     private String rotate(User user) throws Exception {
         String body = mockMvc.perform(post(KEY).with(authenticatedAs(user)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.googleId").doesNotExist())
+                .andExpect(jsonPath("$.data.role").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).at("/data/streamKey").asText();
     }

@@ -40,13 +40,13 @@ public class UserController {
      * Returns the currently authenticated user's profile.
      *
      * @param user the authenticated user
-     * @return {@code 200 OK} wrapping the authenticated {@link User}
+     * @return {@code 200 OK} wrapping the authenticated user as a {@link UserResponseDTO}
      */
     @GetMapping("/me")
-    public ResponseEntity<APIResponse<User>> user(@AuthenticationPrincipal User user) {
+    public ResponseEntity<APIResponse<UserResponseDTO>> user(@AuthenticationPrincipal User user) {
         AuthGuard.requireUser(user);
         return ResponseEntity.ok(
-                new APIResponse<>(SUCCESS, "User retrieved successfully", user)
+                new APIResponse<>(SUCCESS, "User retrieved successfully", UserResponseDTO.from(user))
         );
     }
 
@@ -55,16 +55,16 @@ public class UserController {
      *
      * @param body the requested username
      * @param user the authenticated user
-     * @return {@code 200 OK} wrapping the updated {@link User}; {@code 400} if the name is invalid or
-     *         reserved, {@code 409} if it is taken, {@code 429} if the change cooldown has not passed
+     * @return {@code 200 OK} wrapping the updated user as a {@link UserResponseDTO}; {@code 400} if the name
+     *         is invalid or reserved, {@code 409} if it is taken, {@code 429} if the change cooldown has not passed
      */
     @PatchMapping("/me")
-    public ResponseEntity<APIResponse<User>> updateUsername(@RequestBody UsernameUpdateRequestDTO body,
+    public ResponseEntity<APIResponse<UserResponseDTO>> updateUsername(@RequestBody UsernameUpdateRequestDTO body,
                                                             @AuthenticationPrincipal User user) {
         AuthGuard.requireUser(user);
         User updated = userService.changeUsername(user.getId(), body.username());
         return ResponseEntity.ok(
-                new APIResponse<>(SUCCESS, "Username updated successfully", updated)
+                new APIResponse<>(SUCCESS, "Username updated successfully", UserResponseDTO.from(updated))
         );
     }
 

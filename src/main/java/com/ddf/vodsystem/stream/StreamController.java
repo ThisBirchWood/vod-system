@@ -2,6 +2,7 @@ package com.ddf.vodsystem.stream;
 
 import com.ddf.vodsystem.common.dto.APIResponse;
 import com.ddf.vodsystem.user.User;
+import com.ddf.vodsystem.user.UserResponseDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -29,14 +30,14 @@ public class StreamController {
      * Called by nginx via its {@code on_publish} RTMP callback when a broadcast begins.
      *
      * @param streamKey the RTMP stream key identifying the broadcasting user
-     * @return {@code 200 OK} wrapping the newly started {@link Stream}
+     * @return {@code 200 OK} wrapping the newly started stream as a {@link StreamHistoryResponseDTO}
      */
     // Called by nginx on_publish
     @PostMapping("/start")
-    public ResponseEntity<APIResponse<Stream>> startStream(@RequestParam("name") String streamKey) {
+    public ResponseEntity<APIResponse<StreamHistoryResponseDTO>> startStream(@RequestParam("name") String streamKey) {
         logger.info("Stream start callback for key: {}", streamKey);
         Stream stream = streamService.startStream(streamKey);
-        return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Stream started", stream));
+        return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Stream started", StreamHistoryResponseDTO.from(stream)));
     }
 
     /**
@@ -74,12 +75,14 @@ public class StreamController {
      * Retrieves the stream history for the given user.
      *
      * @param userId the ID of the user whose stream history to retrieve; must be the authenticated user
-     * @return {@code 200 OK} wrapping the user's past and current {@link Stream}s
+     * @return {@code 200 OK} wrapping the user's past and current streams as {@link StreamHistoryResponseDTO}s
      */
     @GetMapping("/history/{userId}")
-    public ResponseEntity<APIResponse<List<Stream>>> getStreamHistory(@PathVariable Long userId,
-                                                                    @AuthenticationPrincipal User user) {
-        List<Stream> history = streamService.getStreamHistory(userId, user);
+    public ResponseEntity<APIResponse<List<StreamHistoryResponseDTO>>> getStreamHistory(@PathVariable Long userId,
+                                                                                      @AuthenticationPrincipal User user) {
+        List<StreamHistoryResponseDTO> history = streamService.getStreamHistory(userId, user).stream()
+                .map(StreamHistoryResponseDTO::from)
+                .toList();
         return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Stream history retrieved", history));
     }
 
@@ -103,12 +106,13 @@ public class StreamController {
      * Replaces the authenticated user's stream key with a new random one. The old key stops working at once.
      *
      * @param user the authenticated user
-     * @return {@code 200 OK} wrapping the updated {@link User}, carrying the new key;
+     * @return {@code 200 OK} wrapping the updated user as a {@link UserResponseDTO}, carrying the new key;
      *         {@code 409} if the user is currently streaming
      */
     @PostMapping("/key")
-    public ResponseEntity<APIResponse<User>> rotateStreamKey(@AuthenticationPrincipal User user) {
+    public ResponseEntity<APIResponse<UserResponseDTO>> rotateStreamKey(@AuthenticationPrincipal User user) {
         User updated = streamService.rotateStreamKey(user);
-        return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Stream key rotated successfully", updated));
+        return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Stream key rotated successfully",
+                UserResponseDTO.from(updated)));
     }
 }

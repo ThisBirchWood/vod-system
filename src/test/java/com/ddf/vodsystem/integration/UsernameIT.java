@@ -12,6 +12,7 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -82,6 +83,21 @@ class UsernameIT extends BaseIntegrationTest {
 
         mockMvc.perform(rename("fresh_name").with(authenticatedAs(first))).andExpect(status().isOk());
         mockMvc.perform(rename("user_aaaaaaaa").with(authenticatedAs(second))).andExpect(status().isOk());
+    }
+
+    @Test
+    void responsesOmitInternalUserFields() throws Exception {
+        User user = createUser("user_aaaaaaaa");
+
+        mockMvc.perform(get(ME).with(authenticatedAs(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.streamKey", is(user.getStreamKey())))
+                .andExpect(jsonPath("$.data.googleId").doesNotExist())
+                .andExpect(jsonPath("$.data.role").doesNotExist());
+        mockMvc.perform(rename("new_name").with(authenticatedAs(user)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.googleId").doesNotExist())
+                .andExpect(jsonPath("$.data.role").doesNotExist());
     }
 
     private MockHttpServletRequestBuilder rename(String username) throws Exception {
