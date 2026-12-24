@@ -121,6 +121,33 @@
     --tw-shadow-color: rgb(0 0 0 / 0.45);
 }
 
+/* Subtle ambient snowfall (Dec 23–28). */
+:root {
+    --color-snow: #8FA3B0;
+}
+
+:root[data-theme="dark"] {
+    --color-snow: #F5F4EF;
+}
+
+@keyframes snow-fall {
+    0% {
+        transform: translate3d(0, -10vh, 0);
+    }
+    100% {
+        transform: translate3d(0, 108vh, 0);
+    }
+}
+
+@keyframes snow-sway {
+    0%, 100% {
+        transform: translate3d(calc(var(--snow-drift, 14px) * -1), 0, 0);
+    }
+    50% {
+        transform: translate3d(var(--snow-drift, 14px), 0, 0);
+    }
+}
+
 :root {
     font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     line-height: 1.5;

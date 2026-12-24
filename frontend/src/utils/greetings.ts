@@ -1,3 +1,5 @@
+import { isChristmasSeason } from "./seasonal.ts";
+
 type GreetingContext = {
     firstName: string;
     now: Date;
@@ -19,7 +21,8 @@ const timeOfDay = (hour: number): "morning" | "afternoon" | "evening" | "night" 
 /**
  * Builds the pool of welcome lines for the home page, tailored to the user's
  * name, the time of day and what they've been up to. The page rotates through
- * these, so every line should stand on its own.
+ * these, so every line should stand on its own. Between the 23rd and the 28th
+ * of December, festive lines join the pool.
  */
 const buildGreetings = (ctx: GreetingContext): string[] => {
     const { firstName: name, now, isStreaming, clipsToday, clipsThisWeek, totalClips, latestClipTitle } = ctx;
@@ -28,11 +31,20 @@ const buildGreetings = (ctx: GreetingContext): string[] => {
 
     // While live, keep the greeting about the stream.
     if (isStreaming) {
-        return [
+        const lines = [
             `You're live, ${name}.`,
             `On air, ${name}. Drop a marker when something good happens.`,
             `Live and recording, ${name}.`,
         ];
+        if (isChristmasSeason(now)) {
+            lines.push(
+                `Live and merry, ${name}.`,
+                `On air, wrapped in festive spirit.`,
+                `Streaming through the holidays, ${name}.`,
+                `Holiday stream's live, ${name}.`,
+            );
+        }
+        return lines;
     }
 
     const lines: string[] = [];
@@ -65,6 +77,21 @@ const buildGreetings = (ctx: GreetingContext): string[] => {
     }
 
     if (latestClipTitle) lines.push(`Latest clip: “${latestClipTitle}”.`);
+
+    // Festive lines only between the 23rd and the 28th of December.
+    if (isChristmasSeason(now)) {
+        lines.push(
+            `Happy holidays, ${name}.`,
+            `Merry Christmas, ${name}.`,
+            `Jingle all the way, ${name}.`,
+            `Ho ho ho — welcome back, ${name}.`,
+            `Season's greetings, ${name}.`,
+            `Hope the holidays are treating you well, ${name}.`,
+            `Take it easy over the holidays, ${name}.`,
+            `Quiet week or still at it, ${name}?`,
+            `Still making clips over Christmas, ${name}?`,
+        );
+    }
 
     return lines;
 };

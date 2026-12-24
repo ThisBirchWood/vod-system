@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import SidebarButton from "./buttons/SidebarButton.tsx";
-import { Plus, Film, Home, User as UserIcon, Video, Radio } from 'lucide-react';
+import { Plus, Film, Home, User as UserIcon, Video, Radio, Snowflake } from 'lucide-react';
 import { useAuth } from "../auth/useAuth.ts";
+import { isChristmasSeason } from "../utils/seasonal.ts";
 
 type props = {
     className?: string
@@ -11,10 +12,16 @@ const Divider = () => <hr className="w-full my-1.5 mx-2 border-hover" />;
 
 const Sidebar = ({className}: props) => {
     const { user } = useAuth();
+    const isChristmas = isChristmasSeason();
 
     return (
         <aside className={clsx("h-screen flex flex-col bg-sidebar border-r border-hairline p-2 items-center gap-1", className)}>
-            <h2 className={"font-heading text-2xl mt-1"}>VoD System</h2>
+            <h2 className="font-heading text-2xl mt-1 flex items-center gap-1.5">
+                VoD System
+                {isChristmas && (
+                    <Snowflake size={14} className="text-muted opacity-75 shrink-0" aria-hidden="true" />
+                )}
+            </h2>
 
             <nav className="flex flex-col flex-1 items-center w-3/4">
                 <Divider />
