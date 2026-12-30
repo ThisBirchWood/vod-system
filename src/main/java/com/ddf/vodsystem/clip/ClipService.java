@@ -3,6 +3,7 @@ package com.ddf.vodsystem.clip;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -10,6 +11,7 @@ import java.util.concurrent.ExecutionException;
 import com.ddf.vodsystem.auth.ForbiddenException;
 import com.ddf.vodsystem.auth.AuthGuard;
 import com.ddf.vodsystem.common.exceptions.StorageException;
+import com.ddf.vodsystem.common.properties.MediaProperties;
 import com.ddf.vodsystem.media.command.FFMPEGException;
 import com.ddf.vodsystem.common.services.DirectoryService;
 import com.ddf.vodsystem.media.MetadataService;
@@ -20,7 +22,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ClipService {
@@ -31,14 +35,21 @@ public class ClipService {
     private final MetadataService metadataService;
     private final ThumbnailService thumbnailService;
 
+    private final Clock clock;
+    private final MediaProperties mediaProperties;
+
     public ClipService(ClipRepository clipRepository,
                        DirectoryService directoryService,
                        MetadataService metadataService,
-                       ThumbnailService thumbnailService) {
+                       ThumbnailService thumbnailService,
+                       MediaProperties mediaProperties,
+                       Clock clock) {
         this.clipRepository = clipRepository;
         this.directoryService = directoryService;
         this.metadataService = metadataService;
         this.thumbnailService = thumbnailService;
+        this.mediaProperties = mediaProperties;
+        this.clock = clock;
     }
 
     /**
@@ -137,12 +148,13 @@ public class ClipService {
      * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private and not owned by {@code user}
      * @throws ForbiddenException        if the clip is public but not owned by {@code user}
      */
-    public void deleteClip(Long id, User user) {
+    public Clip deleteClip(Long id, User user) {
         Clip clip = getOwnedClip(id, user);
-        deleteClipFiles(clip);
-        clipRepository.delete(clip);
-
-        logger.info("Clip with ID {} deleted successfully", id);
+        if (clip.getDeletedAt() != null) {
+            return clip;
+        }
+        clip.setDeletedAt(Instant.now(clock));
+        return clipRepository.save(clip);
     }
 
     /**
@@ -255,7 +267,7 @@ public class ClipService {
         clip.setUser(user);
         clip.setTitle(title != null ? title : "Untitled Clip");
         clip.setDescription(description != null ? description : "");
-        clip.setCreatedAt(Instant.now());
+        clip.setCreatedAt(Instant.now(clock));
         clip.setWidth(metadata.width());
         clip.setHeight(metadata.height());
         clip.setFps(metadata.fps());
@@ -264,6 +276,22 @@ public class ClipService {
         clip.setVideoPath(directoryService.relativisePath(videoPath.toAbsolutePath()).toString());
         clip.setThumbnailPath(directoryService.relativisePath(thumbnailPath.toAbsolutePath()).toString());
         return clipRepository.save(clip);
+    }
+
+    @Scheduled(fixedDelay = 86_400_000)
+    @Transactional
+    public void deleteExpiredClips() {
+        Instant cutoff = Instant.now(clock).minus(mediaProperties.recyclingBinRetention());
+        List<Clip> deletedClips = clipRepository.findByDeletedAtBefore(cutoff);
+        if (deletedClips.isEmpty()) {
+            return;
+        }
+
+        clipRepository.deleteAllById(deletedClips.stream().map(Clip::getId).toList());
+
+        for (Clip clip : deletedClips) {
+            deleteClipFiles(clip);
+        }
     }
 
     private void deleteClipFiles(Clip clip) {
@@ -278,4 +306,5 @@ public class ClipService {
             logger.error("Could not delete clip files for clip ID: {}", clip.getId());
         }
     }
+
 }

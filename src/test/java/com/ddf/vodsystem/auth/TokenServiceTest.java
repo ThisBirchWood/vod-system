@@ -1,5 +1,6 @@
 package com.ddf.vodsystem.auth;
 
+import com.ddf.vodsystem.common.MutableClock;
 import com.ddf.vodsystem.token.RefreshToken;
 import com.ddf.vodsystem.token.TokenFamily;
 import com.ddf.vodsystem.token.TokenService;
@@ -24,23 +25,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-
-class MutableClock extends Clock {
-    private Instant now;
-
-    MutableClock(Instant start) {
-        this.now = start;
-    }
-
-    void advance(Duration d) {
-        now = now.plus(d);
-    }
-
-    @Override public Instant instant() { return now; }
-    @Override public ZoneId getZone() { return ZoneOffset.UTC; }
-    @Override public Clock withZone(ZoneId zone) { return this; }
-}
-
 
 @ExtendWith(MockitoExtension.class)
 class TokenServiceTest {

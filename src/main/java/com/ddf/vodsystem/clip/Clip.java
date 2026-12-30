@@ -54,4 +54,7 @@ public class Clip {
 
     @Column(name = "is_public", nullable = false)
     private boolean isPublic;
+
+    @Column(name = "deleted_at", nullable = true)
+    private Instant deletedAt;
 }

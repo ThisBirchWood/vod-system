@@ -1,6 +1,7 @@
 package com.ddf.vodsystem;
 
 import com.ddf.vodsystem.auth.AuthProperties;
+import com.ddf.vodsystem.common.properties.MediaProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -10,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableScheduling
 @EnableAsync
-@EnableConfigurationProperties(AuthProperties.class)
+@EnableConfigurationProperties({AuthProperties.class, MediaProperties.class})
 public class VodSystemApplication {
 
 	/**
