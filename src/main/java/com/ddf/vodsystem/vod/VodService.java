@@ -2,6 +2,7 @@ package com.ddf.vodsystem.vod;
 
 import com.ddf.vodsystem.auth.ForbiddenException;
 import com.ddf.vodsystem.auth.AuthGuard;
+import com.ddf.vodsystem.common.properties.MediaProperties;
 import com.ddf.vodsystem.media.VideoMetadata;
 import com.ddf.vodsystem.common.exceptions.StorageException;
 import com.ddf.vodsystem.media.command.FFMPEGException;
@@ -13,11 +14,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -31,14 +35,21 @@ public class VodService {
     private final MetadataService metadataService;
     private final ThumbnailService thumbnailService;
 
+    private final Clock clock;
+    private final MediaProperties mediaProperties;
+
     public VodService(VodRepository vodRepository,
                       DirectoryService directoryService,
                       MetadataService metadataService,
-                      ThumbnailService thumbnailService) {
+                      ThumbnailService thumbnailService,
+                      MediaProperties mediaProperties,
+                      Clock clock) {
         this.vodRepository = vodRepository;
         this.directoryService = directoryService;
         this.metadataService = metadataService;
         this.thumbnailService = thumbnailService;
+        this.mediaProperties = mediaProperties;
+        this.clock = clock;
     }
 
     /**
@@ -137,12 +148,13 @@ public class VodService {
      * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private and not owned by {@code user}
      * @throws ForbiddenException        if the VoD is public but not owned by {@code user}
      */
-    public void deleteVod(Long id, User user) {
+    public Vod deleteVod(Long id, User user) {
         Vod vod = getOwnedVod(id, user);
-        deleteVodFiles(vod);
-        vodRepository.delete(vod);
-
-        logger.info("Vod with ID {} deleted successfully", id);
+        if (vod.getDeletedAt() != null) {
+            return vod;
+        }
+        vod.setDeletedAt(Instant.now(clock));
+        return vodRepository.save(vod);
     }
 
     /**
@@ -249,7 +261,7 @@ public class VodService {
         vod.setUser(user);
         vod.setTitle(title != null ? title : "Untitled VoD");
         vod.setDescription(description != null ? description : "");
-        vod.setCreatedAt(Instant.now());
+        vod.setCreatedAt(Instant.now(clock));
         vod.setWidth(metadata.width());
         vod.setHeight(metadata.height());
         vod.setFps(metadata.fps());
@@ -258,6 +270,22 @@ public class VodService {
         vod.setVideoPath(directoryService.relativisePath(videoPath.toAbsolutePath()).toString());
         vod.setThumbnailPath(directoryService.relativisePath(thumbnailPath.toAbsolutePath()).toString());
         return vodRepository.save(vod);
+    }
+
+    @Scheduled(fixedDelay = 86_400_000)
+    @Transactional
+    public void deleteExpiredVods() {
+        Instant cutoff = Instant.now(clock).minus(mediaProperties.recyclingBinRetention());
+        List<Vod> deletedVods = vodRepository.findByDeletedAtBefore(cutoff);
+        if (deletedVods.isEmpty()) {
+            return;
+        }
+
+        vodRepository.deleteAllById(deletedVods.stream().map(Vod::getId).toList());
+
+        for (Vod vod : deletedVods) {
+            deleteVodFiles(vod);
+        }
     }
 
     private void deleteVodFiles(Vod vod) {
