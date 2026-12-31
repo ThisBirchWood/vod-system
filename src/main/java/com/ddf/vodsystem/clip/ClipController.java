@@ -1,7 +1,6 @@
 package com.ddf.vodsystem.clip;
 
 import com.ddf.vodsystem.common.dto.APIResponse;
-import com.ddf.vodsystem.user.UploaderDTO;
 import com.ddf.vodsystem.user.User;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
@@ -24,15 +23,15 @@ public class ClipController {
     }
 
     /**
-     * Lists all clips belonging to the authenticated user.
+     * Lists all active (non-deleted) clips belonging to the authenticated user.
      *
-     * @return {@code 200 OK} wrapping the user's clips as {@link ClipResponseDTO} DTOs
+     * @return {@code 200 OK} wrapping the user's active clips as {@link ClipResponseDTO} DTOs
      */
     @GetMapping("")
     public ResponseEntity<APIResponse<List<ClipResponseDTO>>> getClips(@AuthenticationPrincipal User user) {
         List<Clip> clips = clipService.getClipsByUser(user);
         List<ClipResponseDTO> clipDTOs = clips.stream()
-                .map(this::convertToDTO)
+                .map(ClipResponseDTO::from)
                 .toList();
 
         return ResponseEntity.ok(
@@ -44,7 +43,8 @@ public class ClipController {
     }
 
     /**
-     * Retrieves a single clip: any public one, or a private one owned by the authenticated user.
+     * Retrieves a single clip: any active public one, or a private or soft-deleted one owned by
+     * the authenticated user.
      *
      * @param id the ID of the clip to retrieve
      * @return {@code 200 OK} wrapping the clip as a {@link ClipResponseDTO} DTO
@@ -53,7 +53,7 @@ public class ClipController {
     public ResponseEntity<APIResponse<ClipResponseDTO>> getClipById(@PathVariable Long id,
                                                                @AuthenticationPrincipal User user) {
         Clip clip = clipService.getClipById(id, user);
-        ClipResponseDTO clipDTO = convertToDTO(clip);
+        ClipResponseDTO clipDTO = ClipResponseDTO.from(clip);
 
         return ResponseEntity.ok(
                 new APIResponse<>(SUCCESS,
@@ -75,7 +75,7 @@ public class ClipController {
                                                            @RequestBody ClipUpdateRequestDTO updateFields,
                                                            @AuthenticationPrincipal User user) {
         Clip clip = clipService.updateClip(id, updateFields, user);
-        ClipResponseDTO clipDTO = convertToDTO(clip);
+        ClipResponseDTO clipDTO = ClipResponseDTO.from(clip);
 
         return ResponseEntity.ok(
                 new APIResponse<>(SUCCESS, "Clip updated successfully", clipDTO)
@@ -83,7 +83,7 @@ public class ClipController {
     }
 
     /**
-     * Deletes a clip and its associated files.
+     * Soft-deletes a clip, moving it to the authenticated user's recycling bin.
      *
      * @param id the ID of the clip to delete
      * @return {@code 200 OK} with a confirmation message
@@ -99,6 +99,22 @@ public class ClipController {
                         "Clip deleted successfully",
                         "Clip with ID " + id + " has been deleted"
                 )
+        );
+    }
+
+    /**
+     * Restores a soft-deleted clip from the recycling bin.
+     *
+     * @param id the ID of the clip to restore
+     * @return {@code 200 OK} wrapping the restored clip as a {@link ClipResponseDTO} DTO
+     */
+    @PostMapping("/{id}/restore")
+    public ResponseEntity<APIResponse<ClipResponseDTO>> restoreClip(@PathVariable Long id,
+                                                                    @AuthenticationPrincipal User user) {
+        Clip clip = clipService.restoreClip(id, user);
+
+        return ResponseEntity.ok(
+                new APIResponse<>(SUCCESS, "Clip restored successfully", ClipResponseDTO.from(clip))
         );
     }
 
@@ -150,18 +166,5 @@ public class ClipController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, String.format(FILENAME_HEADER, resource.getFilename()))
                 .contentType(MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM))
                 .body(resource);
-    }
-
-    private ClipResponseDTO convertToDTO(Clip clip) {
-        return new ClipResponseDTO(
-                clip.getId(),
-                clip.getUser().getId(),
-                clip.getTitle(),
-                clip.getDescription(),
-                clip.getDuration(),
-                clip.getCreatedAt(),
-                clip.isPublic(),
-                UploaderDTO.from(clip.getUser())
-        );
     }
 }

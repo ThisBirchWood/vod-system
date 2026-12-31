@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,7 +41,7 @@ import com.ddf.vodsystem.media.MetadataService;
 import com.ddf.vodsystem.media.ThumbnailService;
 import com.ddf.vodsystem.user.User;
 
-/** Visibility and ownership rules of {@link ClipService}. {@code VodService} applies the same rules. */
+/** Unit tests for visibility, ownership, soft deletion, restore, and expiration rules of {@link ClipService}. */
 @ExtendWith(MockitoExtension.class)
 class ClipServiceTest {
     @Mock private ClipRepository clipRepository;
@@ -87,6 +88,36 @@ class ClipServiceTest {
             assertThrows(ClipNotFoundException.class, () -> clipService.getClipById(clip.getId(), null));
             assertThrows(ClipNotFoundException.class, () -> clipService.getClipById(clip.getId(), stranger));
             assertSame(clip, clipService.getClipById(clip.getId(), owner));
+        }
+
+        @Test
+        void deletedPublicClipIsNotFoundForNonOwners() {
+            Clip clip = stored(true);
+            clip.setDeletedAt(Instant.now(clock));
+
+            assertThrows(ClipNotFoundException.class, () -> clipService.getClipById(clip.getId(), null));
+            assertThrows(ClipNotFoundException.class, () -> clipService.getClipById(clip.getId(), stranger));
+            assertSame(clip, clipService.getClipById(clip.getId(), owner));
+        }
+    }
+
+    @Nested
+    @DisplayName("getDeletedClipsByUser()")
+    class GetDeletedClipsByUser {
+        @Test
+        void returnsUsersDeletedClips() {
+            Clip deletedClip = expiredClip(1L, "video1.mp4", "thumb1.png");
+            when(clipRepository.findDeletedByUser(owner)).thenReturn(List.of(deletedClip));
+
+            List<Clip> result = clipService.getDeletedClipsByUser(owner);
+
+            assertEquals(List.of(deletedClip), result);
+        }
+
+        @Test
+        void unauthenticatedThrowsNotAuthenticated() {
+            assertThrows(NotAuthenticatedException.class, () -> clipService.getDeletedClipsByUser(null));
+            verifyNoInteractions(clipRepository);
         }
     }
 
@@ -194,6 +225,47 @@ class ClipServiceTest {
             assertThrows(ClipNotFoundException.class, () -> clipService.deleteClip(privateClip.getId(), stranger));
             verify(clipRepository, never()).save(any());
             verify(clipRepository, never()).delete(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("restoreClip()")
+    class RestoreClip {
+        @Test
+        void restoreClip_clearsDeletedAt() {
+            Clip clip = stored(false);
+            clip.setDeletedAt(Instant.now(clock));
+            when(clipRepository.save(clip)).thenReturn(clip);
+
+            Clip restored = clipService.restoreClip(clip.getId(), owner);
+
+            assertNull(restored.getDeletedAt());
+            verify(clipRepository).save(clip);
+        }
+
+        @Test
+        void restoreClip_notDeletedDoesNotSave() {
+            Clip clip = stored(false);
+
+            Clip result = clipService.restoreClip(clip.getId(), owner);
+
+            assertNull(result.getDeletedAt());
+            verify(clipRepository, never()).save(any());
+        }
+
+        @Test
+        void restoreClip_unauthenticatedThrowsNotAuthenticated() {
+            assertThrows(NotAuthenticatedException.class, () -> clipService.restoreClip(20L, null));
+            verifyNoInteractions(clipRepository);
+        }
+
+        @Test
+        void restoreClip_strangerCannotRestoreDeletedClip() {
+            Clip deletedPublicClip = stored(true);
+            deletedPublicClip.setDeletedAt(Instant.now(clock));
+
+            assertThrows(ClipNotFoundException.class, () -> clipService.restoreClip(deletedPublicClip.getId(), stranger));
+            verify(clipRepository, never()).save(any());
         }
     }
 

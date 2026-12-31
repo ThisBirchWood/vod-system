@@ -53,29 +53,29 @@ public class VodService {
     }
 
     /**
-     * Returns the VoD with the given ID if {@code user} may view it: anyone may view a public
-     * VoD, only its owner may view a private one.
+     * Returns the VoD with the given ID if {@code user} may view it: anyone may view an active
+     * public VoD, while private or soft-deleted VoDs are only visible to their owner.
      * <p>
-     * A private VoD is reported as not found to everyone but its owner, so its existence
-     * is not revealed.
+     * Private and soft-deleted VoDs are reported as not found to everyone except their owner,
+     * so their existence is not revealed.
      *
      * @param id   the ID of the VoD to retrieve
      * @param user the user requesting the VoD, or {@code null} if anonymous
      * @return the matching {@link Vod} entity
-     * @throws VodNotFoundException if no VoD with {@code id} exists, or it is private and
-     *                              {@code user} is not its owner
+     * @throws VodNotFoundException if no VoD with {@code id} exists, or it is private or
+     *                              soft-deleted and {@code user} is not its owner
      */
     public Vod getVodById(Long id, User user) {
         Vod vod = findVod(id);
 
-        if (!vod.isPublic() && !isOwner(vod, user)) {
+        if ((vod.getDeletedAt() != null || !vod.isPublic()) && !isOwner(vod, user)) {
             throw vodNotFound(id);
         }
 
         return vod;
     }
 
-    // Private VoDs 404 for non-owners so their existence isn't revealed; public ones 403.
+    // Private or soft-deleted VoDs 404 for non-owners so their existence isn't revealed; active public ones 403.
     private Vod getOwnedVod(Long id, User user) {
         AuthGuard.requireUser(user);
         Vod vod = getVodById(id, user);
@@ -100,14 +100,25 @@ public class VodService {
     }
 
     /**
-     * Returns all VoDs belonging to the given user.
+     * Returns all active (non-deleted) VoDs belonging to the given user.
      *
      * @param user the owner of the VoDs
-     * @return list of VoDs owned by {@code user}, in repository order
+     * @return list of active VoDs owned by {@code user}, in repository order
      */
     public List<Vod> getUserVods(User user) {
         AuthGuard.requireUser(user);
         return vodRepository.findByUser(user);
+    }
+
+    /**
+     * Returns all soft-deleted VoDs belonging to the given user.
+     *
+     * @param user the owner of the VoDs
+     * @return list of VoDs currently in {@code user}'s recycling bin
+     */
+    public List<Vod> getDeletedVodsByUser(User user) {
+        AuthGuard.requireUser(user);
+        return vodRepository.findDeletedByUser(user);
     }
 
     /**
@@ -119,8 +130,8 @@ public class VodService {
      * @param newFields fields to overwrite; any null field is ignored
      * @param user      the user requesting the update
      * @return the updated VoD as persisted in the database
-     * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private and not owned by {@code user}
-     * @throws ForbiddenException        if the VoD is public but not owned by {@code user}
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private or soft-deleted and not owned by {@code user}
+     * @throws ForbiddenException        if the VoD is active and public but not owned by {@code user}
      */
     public Vod updateVod(Long id, VodUpdateRequestDTO newFields, User user) {
         Vod vod = getOwnedVod(id, user);
@@ -141,12 +152,15 @@ public class VodService {
     }
 
     /**
-     * Deletes a VoD and its associated files from disk.
+     * Soft-deletes a VoD by setting {@code deletedAt} to the current time, moving it to the
+     * recycling bin without removing its files from disk. Calling this on an already soft-deleted
+     * VoD is a no-op and preserves the original {@code deletedAt} timestamp.
      *
      * @param id   the ID of the VoD to delete
      * @param user the user requesting the deletion
-     * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private and not owned by {@code user}
-     * @throws ForbiddenException        if the VoD is public but not owned by {@code user}
+     * @return the soft-deleted VoD
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, or it is private or soft-deleted and not owned by {@code user}
+     * @throws ForbiddenException        if the VoD is active and public but not owned by {@code user}
      */
     public Vod deleteVod(Long id, User user) {
         Vod vod = getOwnedVod(id, user);
@@ -158,12 +172,30 @@ public class VodService {
     }
 
     /**
+     * Restores a soft-deleted VoD from the recycling bin by clearing {@code deletedAt}.
+     *
+     * @param id   the ID of the VoD to restore
+     * @param user the user requesting the restore
+     * @return the restored VoD
+     * @throws VodNotFoundException if no VoD with {@code id} exists, or it is hidden from {@code user}
+     * @throws ForbiddenException   if the VoD is active and public but not owned by {@code user}
+     */
+    public Vod restoreVod(Long id, User user) {
+        Vod vod = getOwnedVod(id, user);
+        if (vod.getDeletedAt() == null) {
+            return vod;
+        }
+        vod.setDeletedAt(null);
+        return vodRepository.save(vod);
+    }
+
+    /**
      * Returns a streamable resource for the VoD's video file.
      *
      * @param id   the ID of the VoD to download
      * @param user the user requesting the download, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the VoD's video file on disk
-     * @throws VodNotFoundException      if no VoD with {@code id} exists, it is private and not owned by
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, it is private or soft-deleted and not owned by
      *                                   {@code user}, or the video file is missing on disk
      */
     public Resource downloadVod(Long id, User user) {
@@ -187,7 +219,7 @@ public class VodService {
      * @param id   the ID of the VoD whose thumbnail to download
      * @param user the user requesting the thumbnail, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the thumbnail file on disk
-     * @throws VodNotFoundException      if no VoD with {@code id} exists, it is private and not owned by
+     * @throws VodNotFoundException      if no VoD with {@code id} exists, it is private or soft-deleted and not owned by
      *                                   {@code user}, or the thumbnail file is missing on disk
      */
     public Resource downloadThumbnail(Long id, User user) {
@@ -272,6 +304,10 @@ public class VodService {
         return vodRepository.save(vod);
     }
 
+    /**
+     * Permanently removes VoDs whose {@code deletedAt} timestamp is older than the configured
+     * recycling bin retention period, deleting both their database records and files on disk.
+     */
     @Scheduled(fixedDelay = 86_400_000)
     @Transactional
     public void deleteExpiredVods() {

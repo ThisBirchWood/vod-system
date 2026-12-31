@@ -119,4 +119,19 @@ public class MediaController {
                 new UUIDResponseDTO(job.getUuid())
         ));
     }
+
+    /**
+     * Lists all soft-deleted clips and VoDs currently in the authenticated user's recycling bin.
+     *
+     * @return {@code 200 OK} wrapping the user's deleted clips and VoDs as a {@link RecyclingBinResponseDTO}
+     */
+    @GetMapping("/recycling-bin")
+    public ResponseEntity<APIResponse<RecyclingBinResponseDTO>> getRecyclingBin(
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(new APIResponse<>(
+                SUCCESS,
+                "Recycling bin retrieved successfully",
+                mediaService.getRecyclingBin(user)
+        ));
+    }
 }

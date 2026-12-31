@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,6 +87,36 @@ class VodServiceTest {
             assertThrows(VodNotFoundException.class, () -> vodService.getVodById(vod.getId(), null));
             assertThrows(VodNotFoundException.class, () -> vodService.getVodById(vod.getId(), stranger));
             assertSame(vod, vodService.getVodById(vod.getId(), owner));
+        }
+
+        @Test
+        void deletedPublicVodIsNotFoundForNonOwners() {
+            Vod vod = stored(true);
+            vod.setDeletedAt(Instant.now(clock));
+
+            assertThrows(VodNotFoundException.class, () -> vodService.getVodById(vod.getId(), null));
+            assertThrows(VodNotFoundException.class, () -> vodService.getVodById(vod.getId(), stranger));
+            assertSame(vod, vodService.getVodById(vod.getId(), owner));
+        }
+    }
+
+    @Nested
+    @DisplayName("getDeletedVodsByUser()")
+    class GetDeletedVodsByUser {
+        @Test
+        void returnsUsersDeletedVods() {
+            Vod deletedVod = expiredVod(1L, "video1.mp4", "thumb1.png");
+            when(vodRepository.findDeletedByUser(owner)).thenReturn(List.of(deletedVod));
+
+            List<Vod> result = vodService.getDeletedVodsByUser(owner);
+
+            assertEquals(List.of(deletedVod), result);
+        }
+
+        @Test
+        void unauthenticatedThrowsNotAuthenticated() {
+            assertThrows(NotAuthenticatedException.class, () -> vodService.getDeletedVodsByUser(null));
+            verifyNoInteractions(vodRepository);
         }
     }
 
@@ -189,6 +220,47 @@ class VodServiceTest {
             assertThrows(VodNotFoundException.class, () -> vodService.deleteVod(privateVod.getId(), stranger));
             verify(vodRepository, never()).save(any());
             verify(vodRepository, never()).delete(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("restoreVod()")
+    class RestoreVod {
+        @Test
+        void restoreVod_clearsDeletedAt() {
+            Vod vod = stored(false);
+            vod.setDeletedAt(Instant.now(clock));
+            when(vodRepository.save(vod)).thenReturn(vod);
+
+            Vod restored = vodService.restoreVod(vod.getId(), owner);
+
+            assertNull(restored.getDeletedAt());
+            verify(vodRepository).save(vod);
+        }
+
+        @Test
+        void restoreVod_notDeletedDoesNotSave() {
+            Vod vod = stored(false);
+
+            Vod result = vodService.restoreVod(vod.getId(), owner);
+
+            assertNull(result.getDeletedAt());
+            verify(vodRepository, never()).save(any());
+        }
+
+        @Test
+        void restoreVod_unauthenticatedThrowsNotAuthenticated() {
+            assertThrows(NotAuthenticatedException.class, () -> vodService.restoreVod(20L, null));
+            verifyNoInteractions(vodRepository);
+        }
+
+        @Test
+        void restoreVod_strangerCannotRestoreDeletedVod() {
+            Vod deletedPublicVod = stored(true);
+            deletedPublicVod.setDeletedAt(Instant.now(clock));
+
+            assertThrows(VodNotFoundException.class, () -> vodService.restoreVod(deletedPublicVod.getId(), stranger));
+            verify(vodRepository, never()).save(any());
         }
     }
 

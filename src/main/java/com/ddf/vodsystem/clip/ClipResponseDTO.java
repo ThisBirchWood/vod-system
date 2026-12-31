@@ -12,5 +12,20 @@ public record ClipResponseDTO(
         Float duration,
         Instant createdAt,
         boolean isPublic,
+        Instant deletedAt,
         UploaderDTO uploader
-) {}
+) {
+    public static ClipResponseDTO from(Clip clip) {
+        return new ClipResponseDTO(
+                clip.getId(),
+                clip.getUser().getId(),
+                clip.getTitle(),
+                clip.getDescription(),
+                clip.getDuration(),
+                clip.getCreatedAt(),
+                clip.isPublic(),
+                clip.getDeletedAt(),
+                UploaderDTO.from(clip.getUser())
+        );
+    }
+}

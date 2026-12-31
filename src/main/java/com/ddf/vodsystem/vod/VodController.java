@@ -1,7 +1,6 @@
 package com.ddf.vodsystem.vod;
 
 import com.ddf.vodsystem.common.dto.APIResponse;
-import com.ddf.vodsystem.user.UploaderDTO;
 import com.ddf.vodsystem.user.User;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
@@ -24,21 +23,22 @@ public class VodController {
     }
 
     /**
-     * Lists all VoDs belonging to the authenticated user.
+     * Lists all active (non-deleted) VoDs belonging to the authenticated user.
      *
-     * @return {@code 200 OK} wrapping the user's VoDs as {@link VodResponseDTO} DTOs
+     * @return {@code 200 OK} wrapping the user's active VoDs as {@link VodResponseDTO} DTOs
      */
     @GetMapping("")
     public ResponseEntity<APIResponse<List<VodResponseDTO>>> getVods(@AuthenticationPrincipal User user) {
         List<VodResponseDTO> vods = vodService.getUserVods(user).stream()
-                .map(this::convertToDTO)
+                .map(VodResponseDTO::from)
                 .toList();
 
         return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Vods retrieved successfully", vods));
     }
 
     /**
-     * Retrieves a single VoD: any public one, or a private one owned by the authenticated user.
+     * Retrieves a single VoD: any active public one, or a private or soft-deleted one owned by
+     * the authenticated user.
      *
      * @param id the ID of the VoD to retrieve
      * @return {@code 200 OK} wrapping the VoD as a {@link VodResponseDTO} DTO
@@ -46,7 +46,7 @@ public class VodController {
     @GetMapping("/{id}")
     public ResponseEntity<APIResponse<VodResponseDTO>> getVodById(@PathVariable Long id,
                                                              @AuthenticationPrincipal User user) {
-        VodResponseDTO vod = convertToDTO(vodService.getVodById(id, user));
+        VodResponseDTO vod = VodResponseDTO.from(vodService.getVodById(id, user));
         return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Vod retrieved successfully", vod));
     }
 
@@ -61,12 +61,12 @@ public class VodController {
     public ResponseEntity<APIResponse<VodResponseDTO>> updateVod(@PathVariable Long id,
                                                               @RequestBody VodUpdateRequestDTO updateFields,
                                                               @AuthenticationPrincipal User user) {
-        VodResponseDTO vod = convertToDTO(vodService.updateVod(id, updateFields, user));
+        VodResponseDTO vod = VodResponseDTO.from(vodService.updateVod(id, updateFields, user));
         return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Vod updated successfully", vod));
     }
 
     /**
-     * Deletes a VoD and its associated files.
+     * Soft-deletes a VoD, moving it to the authenticated user's recycling bin.
      *
      * @param id the ID of the VoD to delete
      * @return {@code 200 OK} with a confirmation message
@@ -77,6 +77,19 @@ public class VodController {
         vodService.deleteVod(id, user);
         return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Vod deleted successfully",
                 "Vod with ID " + id + " has been deleted"));
+    }
+
+    /**
+     * Restores a soft-deleted VoD from the recycling bin.
+     *
+     * @param id the ID of the VoD to restore
+     * @return {@code 200 OK} wrapping the restored VoD as a {@link VodResponseDTO} DTO
+     */
+    @PostMapping("/{id}/restore")
+    public ResponseEntity<APIResponse<VodResponseDTO>> restoreVod(@PathVariable Long id,
+                                                                  @AuthenticationPrincipal User user) {
+        Vod vod = vodService.restoreVod(id, user);
+        return ResponseEntity.ok(new APIResponse<>(SUCCESS, "Vod restored successfully", VodResponseDTO.from(vod)));
     }
 
     /**
@@ -127,18 +140,5 @@ public class VodController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, String.format(FILENAME_HEADER, resource.getFilename()))
                 .contentType(MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM))
                 .body(resource);
-    }
-
-    private VodResponseDTO convertToDTO(Vod vod) {
-        return new VodResponseDTO(
-                vod.getId(),
-                vod.getUser().getId(),
-                vod.getTitle(),
-                vod.getDescription(),
-                vod.getDuration(),
-                vod.getCreatedAt(),
-                vod.isPublic(),
-                UploaderDTO.from(vod.getUser())
-        );
     }
 }

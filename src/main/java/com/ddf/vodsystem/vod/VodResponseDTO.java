@@ -12,5 +12,20 @@ public record VodResponseDTO(
         Float duration,
         Instant createdAt,
         boolean isPublic,
+        Instant deletedAt,
         UploaderDTO uploader
-) {}
+) {
+    public static VodResponseDTO from(Vod vod) {
+        return new VodResponseDTO(
+                vod.getId(),
+                vod.getUser().getId(),
+                vod.getTitle(),
+                vod.getDescription(),
+                vod.getDuration(),
+                vod.getCreatedAt(),
+                vod.isPublic(),
+                vod.getDeletedAt(),
+                UploaderDTO.from(vod.getUser())
+        );
+    }
+}

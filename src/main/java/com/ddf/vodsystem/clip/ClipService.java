@@ -53,10 +53,10 @@ public class ClipService {
     }
 
     /**
-     * Returns all clips belonging to the given user.
+     * Returns all active (non-deleted) clips belonging to the given user.
      *
      * @param user the owner of the clips
-     * @return list of clips owned by {@code user}, in repository order
+     * @return list of active clips owned by {@code user}, in repository order
      */
     public List<Clip> getClipsByUser(User user) {
         AuthGuard.requireUser(user);
@@ -64,29 +64,40 @@ public class ClipService {
     }
 
     /**
-     * Returns the clip with the given ID if {@code user} may view it: anyone may view a public
-     * clip, only its owner may view a private one.
+     * Returns all soft-deleted clips belonging to the given user.
+     *
+     * @param user the owner of the clips
+     * @return list of clips currently in {@code user}'s recycling bin
+     */
+    public List<Clip> getDeletedClipsByUser(User user) {
+        AuthGuard.requireUser(user);
+        return clipRepository.findDeletedByUser(user);
+    }
+
+    /**
+     * Returns the clip with the given ID if {@code user} may view it: anyone may view an active
+     * public clip, while private or soft-deleted clips are only visible to their owner.
      * <p>
-     * A private clip is reported as not found to everyone but its owner, so its existence
-     * is not revealed.
+     * Private and soft-deleted clips are reported as not found to everyone except their owner,
+     * so their existence is not revealed.
      *
      * @param id   the ID of the clip to retrieve
      * @param user the user requesting the clip, or {@code null} if anonymous
      * @return the matching {@link Clip} entity
-     * @throws ClipNotFoundException if no clip with {@code id} exists, or it is private and
-     *                               {@code user} is not its owner
+     * @throws ClipNotFoundException if no clip with {@code id} exists, or it is private or
+     *                               soft-deleted and {@code user} is not its owner
      */
     public Clip getClipById(Long id, User user) {
         Clip clip = findClip(id);
 
-        if (!clip.isPublic() && !isOwner(clip, user)) {
+        if ((clip.getDeletedAt() != null || !clip.isPublic()) && !isOwner(clip, user)) {
             throw clipNotFound(id);
         }
 
         return clip;
     }
 
-    // Private clips 404 for non-owners so their existence isn't revealed; public ones 403.
+    // Private or soft-deleted clips 404 for non-owners so their existence isn't revealed; active public ones 403.
     private Clip getOwnedClip(Long id, User user) {
         AuthGuard.requireUser(user);
         Clip clip = getClipById(id, user);
@@ -119,8 +130,8 @@ public class ClipService {
      * @param newFields fields to overwrite; any null field is ignored
      * @param user      the user requesting the update
      * @return the updated clip as persisted in the database
-     * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private and not owned by {@code user}
-     * @throws ForbiddenException        if the clip is public but not owned by {@code user}
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private or soft-deleted and not owned by {@code user}
+     * @throws ForbiddenException        if the clip is active and public but not owned by {@code user}
      */
     public Clip updateClip(Long id, ClipUpdateRequestDTO newFields, User user) {
         Clip clip = getOwnedClip(id, user);
@@ -141,12 +152,15 @@ public class ClipService {
     }
 
     /**
-     * Deletes a clip and its associated files from disk.
+     * Soft-deletes a clip by setting {@code deletedAt} to the current time, moving it to the
+     * recycling bin without removing its files from disk. Calling this on an already soft-deleted
+     * clip is a no-op and preserves the original {@code deletedAt} timestamp.
      *
      * @param id   the ID of the clip to delete
      * @param user the user requesting the deletion
-     * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private and not owned by {@code user}
-     * @throws ForbiddenException        if the clip is public but not owned by {@code user}
+     * @return the soft-deleted clip
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, or it is private or soft-deleted and not owned by {@code user}
+     * @throws ForbiddenException        if the clip is active and public but not owned by {@code user}
      */
     public Clip deleteClip(Long id, User user) {
         Clip clip = getOwnedClip(id, user);
@@ -158,12 +172,30 @@ public class ClipService {
     }
 
     /**
+     * Restores a soft-deleted clip from the recycling bin by clearing {@code deletedAt}.
+     *
+     * @param id   the ID of the clip to restore
+     * @param user the user requesting the restore
+     * @return the restored clip
+     * @throws ClipNotFoundException if no clip with {@code id} exists, or it is hidden from {@code user}
+     * @throws ForbiddenException    if the clip is active and public but not owned by {@code user}
+     */
+    public Clip restoreClip(Long id, User user) {
+        Clip clip = getOwnedClip(id, user);
+        if (clip.getDeletedAt() == null) {
+            return clip;
+        }
+        clip.setDeletedAt(null);
+        return clipRepository.save(clip);
+    }
+
+    /**
      * Returns a streamable resource for the clip's video file.
      *
      * @param id   the ID of the clip to download
      * @param user the user requesting the download, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the clip's video file on disk
-     * @throws ClipNotFoundException     if no clip with {@code id} exists, it is private and not owned by
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, it is private or soft-deleted and not owned by
      *                                   {@code user}, or the video file is missing on disk
      */
     public Resource downloadClip(Long id, User user) {
@@ -189,7 +221,7 @@ public class ClipService {
      * @param id   the ID of the clip whose thumbnail to download
      * @param user the user requesting the thumbnail, or {@code null} if anonymous
      * @return a {@link Resource} pointing to the thumbnail file on disk
-     * @throws ClipNotFoundException     if no clip with {@code id} exists, it is private and not owned by
+     * @throws ClipNotFoundException     if no clip with {@code id} exists, it is private or soft-deleted and not owned by
      *                                   {@code user}, or the thumbnail file is missing on disk
      */
     public Resource downloadThumbnail(Long id, User user) {
@@ -278,6 +310,10 @@ public class ClipService {
         return clipRepository.save(clip);
     }
 
+    /**
+     * Permanently removes clips whose {@code deletedAt} timestamp is older than the configured
+     * recycling bin retention period, deleting both their database records and files on disk.
+     */
     @Scheduled(fixedDelay = 86_400_000)
     @Transactional
     public void deleteExpiredClips() {

@@ -1,5 +1,6 @@
 package com.ddf.vodsystem.media;
 
+import com.ddf.vodsystem.clip.ClipResponseDTO;
 import com.ddf.vodsystem.clip.ClipService;
 import com.ddf.vodsystem.job.Job;
 import com.ddf.vodsystem.job.JobState;
@@ -10,6 +11,7 @@ import com.ddf.vodsystem.user.User;
 import com.ddf.vodsystem.auth.AuthGuard;
 import com.ddf.vodsystem.marker.MarkerNotFoundException;
 import com.ddf.vodsystem.marker.MarkerService;
+import com.ddf.vodsystem.vod.VodResponseDTO;
 import com.ddf.vodsystem.vod.VodService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -222,6 +224,23 @@ public class MediaService {
                 outputFile.getFileName().toString()
             )
         );
+    }
+
+    /**
+     * Returns all soft-deleted clips and VoDs belonging to the given user.
+     *
+     * @param user the owner of the recycling bin
+     * @return the user's soft-deleted clips and VoDs
+     */
+    public RecyclingBinResponseDTO getRecyclingBin(User user) {
+        AuthGuard.requireUser(user);
+        List<ClipResponseDTO> clips = clipService.getDeletedClipsByUser(user).stream()
+                .map(ClipResponseDTO::from)
+                .toList();
+        List<VodResponseDTO> vods = vodService.getDeletedVodsByUser(user).stream()
+                .map(VodResponseDTO::from)
+                .toList();
+        return new RecyclingBinResponseDTO(clips, vods);
     }
 
     private StreamActionsService.SegmentSelection resolveSegments(User user, Instant startTime, Instant endTime) throws IOException {
