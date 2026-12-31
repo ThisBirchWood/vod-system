@@ -7,6 +7,7 @@ import Home from './pages/Home';
 import {useEffect} from "react";
 import MyClips from './pages/MyClips';
 import MyVods from './pages/MyVods';
+import RecycleBin from './pages/RecycleBin';
 import MediaPlayer from "./pages/MediaPlayer.tsx";
 import { getVodById, getVodMediaUrl, patchVod } from "./utils/api/vods.ts";
 import { getClipById, getClipMediaUrl, patchClip } from "./utils/api/clips.ts";
@@ -45,6 +46,7 @@ function App() {
                                 <Route element={<RequireAuth />}>
                                     <Route path="/my-clips" element={<MyClips />} />
                                     <Route path="/my-vods" element={<MyVods />} />
+                                    <Route path="/recycle-bin" element={<RecycleBin />} />
                                     <Route path="/clips/:id/edit" element={<EditClip />} />
                                     <Route path="/vods/:id/edit" element={<EditVod />} />
                                     <Route path="/profile" element={<Profile />} />

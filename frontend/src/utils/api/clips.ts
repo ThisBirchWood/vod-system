@@ -37,4 +37,11 @@ const deleteClip = async (id: number): Promise<void> => {
     if (result?.status === 'error') throw new Error(`Failed to delete clip: ${result.message}`);
 };
 
-export { getClips, getClipById, getClipMediaUrl, patchClip, deleteClip };
+const restoreClip = async (id: number): Promise<Clip> => {
+    const result = await apiFetch<APIResponse>(API_URL + `/api/v1/clips/${id}/restore`, { method: 'POST' });
+    if (result.status === 'error') throw new Error(`Failed to restore clip: ${result.message}`);
+
+    return result.data;
+};
+
+export { getClips, getClipById, getClipMediaUrl, patchClip, deleteClip, restoreClip };

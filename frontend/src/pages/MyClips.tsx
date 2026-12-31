@@ -1,7 +1,8 @@
 import VideoCard from "../components/video/VideoCard";
 import TimeGroupedGrid from "../components/video/TimeGroupedGrid";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { Trash2 } from "lucide-react";
 import { getClips, deleteClip, patchClip } from "../utils/api/clips";
 import { stringToDate } from "../utils/utils";
 import type { Clip } from "../utils/types";
@@ -39,7 +40,16 @@ const MyClips = () => {
 
     return (
         <div className="p-6">
-            <h1 className="text-4xl font-heading text-text-primary mb-6">My Clips</h1>
+            <div className="flex items-end justify-between gap-4 mb-6">
+                <h1 className="text-4xl font-heading text-text-primary">My Clips</h1>
+                <Link
+                    to="/recycle-bin?type=clips"
+                    className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-strong transition-colors"
+                >
+                    <Trash2 size={15} />
+                    Recycle Bin
+                </Link>
+            </div>
 
             <TimeGroupedGrid
                 items={clips}

@@ -37,4 +37,11 @@ const deleteVod = async (id: number): Promise<void> => {
     if (result?.status === 'error') throw new Error(`Failed to delete vod: ${result.message}`);
 };
 
-export { getVods, getVodById, getVodMediaUrl, patchVod, deleteVod };
+const restoreVod = async (id: number): Promise<Vod> => {
+    const result = await apiFetch<APIResponse>(API_URL + `/api/v1/vods/${id}/restore`, { method: 'POST' });
+    if (result.status === 'error') throw new Error(`Failed to restore vod: ${result.message}`);
+
+    return result.data;
+};
+
+export { getVods, getVodById, getVodMediaUrl, patchVod, deleteVod, restoreVod };

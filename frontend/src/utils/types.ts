@@ -39,6 +39,7 @@ type Clip = {
     duration: number,
     createdAt: string,
     isPublic: boolean,
+    deletedAt: string | null,
     uploader: Uploader,
 }
 
@@ -50,7 +51,13 @@ type Vod = {
     duration: number,
     createdAt: string,
     isPublic: boolean,
+    deletedAt: string | null,
     uploader: Uploader,
+}
+
+type RecyclingBin = {
+    clips: Clip[],
+    vods: Vod[],
 }
 
 type JobResponse = {
@@ -97,6 +104,7 @@ export type {
     Uploader,
     Clip,
     Vod,
+    RecyclingBin,
     JobResponse,
     StreamStatus,
     StreamHistoryItem,

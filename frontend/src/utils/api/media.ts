@@ -1,4 +1,4 @@
-import type { APIResponse, VideoMetadata } from "../types.ts";
+import type { APIResponse, RecyclingBin, VideoMetadata } from "../types.ts";
 import { API_URL, apiFetch } from "./client.ts";
 
 const compress = async (file: File, options: VideoMetadata): Promise<string> => {
@@ -59,4 +59,11 @@ const clipSection = async (duration: number, title?: string, description?: strin
     return result.data.uuid;
 };
 
-export { compress, saveSection, saveSectionByMarkers, clipSection };
+const getRecyclingBin = async (): Promise<RecyclingBin> => {
+    const result = await apiFetch<APIResponse>(API_URL + '/api/v1/media/recycling-bin');
+    if (result.status === 'error') throw new Error(`Failed to fetch recycling bin: ${result.message}`);
+
+    return result.data;
+};
+
+export { compress, saveSection, saveSectionByMarkers, clipSection, getRecyclingBin };
